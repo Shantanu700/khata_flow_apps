@@ -1,0 +1,3 @@
+[install]
+# Expo needs one copy of each native module; isolated installs duplicate them per peer set.
+linker = "hoisted"
