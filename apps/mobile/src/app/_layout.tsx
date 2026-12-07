@@ -4,6 +4,9 @@ import { Urbanist_300Light, Urbanist_400Regular, Urbanist_500Medium, Urbanist_60
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Stack } from "expo-router"
 import { StatusBar } from "expo-status-bar"
+import { useEffect } from "react"
+
+import { useSession } from "@/lib/session"
 
 import tokens from "../../tokens"
 
@@ -11,7 +14,11 @@ const queryClient = new QueryClient()
 
 export default function RootLayout() {
   const [fontsReady] = useFonts({ Urbanist_300Light, Urbanist_400Regular, Urbanist_500Medium, Urbanist_600SemiBold })
-  if (!fontsReady) return null
+  const { ready, load } = useSession()
+  useEffect(() => {
+    load()
+  }, [load])
+  if (!fontsReady || !ready) return null
   return (
     <QueryClientProvider client={queryClient}>
       <StatusBar style="light" />

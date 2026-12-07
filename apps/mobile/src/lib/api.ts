@@ -1,6 +1,17 @@
+import { useSession } from "@/lib/session"
+
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://khataflow-api-leaq.onrender.com").replace(/\/$/, "")
 
 export type Session = { token: string; username: string; shop: { name: string; preferred_language: string } }
+
+/** The parts of GET /api/v1/summary/ the Home screen shows (full shape: apps/web/lib/client/types.gen.ts). */
+export type Summary = {
+  total_outstanding: number
+  owing_count: number
+  week_credit: number
+  week_payment: number
+  low_stock: { id: number; name: string }[]
+}
 
 export class ApiError extends Error {
   constructor(
@@ -12,14 +23,19 @@ export class ApiError extends Error {
   }
 }
 
-/** POST to the API; a non-2xx answer throws ApiError with the API's error code and field details. */
-export async function post<T>(path: string, body: unknown, token?: string): Promise<T> {
+/** A call to the API; a non-2xx answer throws ApiError with the API's error code and field details. A 401 on a
+ *  signed-in call means the token was revoked (signed out elsewhere), so the session ends. */
+async function request<T>(method: "GET" | "POST", path: string, body?: unknown, token?: string): Promise<T> {
   const res = await fetch(`${API_URL}/api/v1/${path}`, {
-    method: "POST",
+    method,
     headers: { "content-type": "application/json", ...(token && { authorization: `Token ${token}` }) },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   })
   const json = await res.json().catch(() => ({}))
+  if (res.status === 401 && token) useSession.getState().set(null)
   if (!res.ok) throw new ApiError(res.status, json?.error?.code ?? "", json?.error?.details ?? {})
   return json as T
 }
+
+export const get = <T>(path: string, token: string) => request<T>("GET", path, undefined, token)
+export const post = <T>(path: string, body: unknown, token?: string) => request<T>("POST", path, body, token)

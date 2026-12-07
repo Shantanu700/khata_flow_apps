@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { Image } from "expo-image"
-import { router } from "expo-router"
+import { Redirect, router } from "expo-router"
 import { useState } from "react"
 import { ScrollView, View } from "react-native"
 import Animated, { useAnimatedStyle } from "react-native-reanimated"
@@ -22,7 +22,7 @@ const MODES = [
 
 export default function Login() {
   const insets = useSafeAreaInsets()
-  const setSession = useSession((s) => s.set)
+  const { session, set: setSession } = useSession()
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
@@ -48,6 +48,7 @@ export default function Login() {
     logIn.mutate()
   }
 
+  if (session) return <Redirect href="/home" />
   return (
     // The photo and the form's surroundings share the height the form leaves, so the form sits centred in its part.
     <View className="flex-1 bg-canvas">

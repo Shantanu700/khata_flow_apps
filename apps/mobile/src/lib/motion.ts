@@ -11,3 +11,5 @@ export const SLIDE = { duration: 400, easing: EASE_IN_OUT }
 /** Blocks rising in. */
 export const ENTER = { duration: 600, easing: EASE_OUT }
 export const FADE = 300
+/** Between blocks rising in one after another. */
+export const STAGGER = 40

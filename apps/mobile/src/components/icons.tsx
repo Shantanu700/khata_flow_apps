@@ -36,3 +36,50 @@ export const BackIcon = (p: IconProps) => (
     <Path d="M15 18l-6-6 6-6" />
   </Icon>
 )
+export const HomeIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z" />
+  </Icon>
+)
+export const BookIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" />
+  </Icon>
+)
+export const BoxIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8" />
+  </Icon>
+)
+export const UsersIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Circle cx="9" cy="8" r="4" />
+    <Path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3" />
+  </Icon>
+)
+export const ListIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+  </Icon>
+)
+export const ArrowIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M7 17 17 7M8 7h9v9" />
+  </Icon>
+)
+export const CalendarIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Rect x="3" y="5" width="18" height="16" rx="3" />
+    <Path d="M3 10h18M8 3v4M16 3v4" />
+  </Icon>
+)
+export const BellIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4" />
+  </Icon>
+)
+export const WarningIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M12 3 2 21h20zM12 10v5M12 18h.01" />
+  </Icon>
+)
