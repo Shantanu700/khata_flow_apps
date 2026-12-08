@@ -1,14 +1,14 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { Redirect } from "expo-router"
 import { useEffect, useState } from "react"
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from "react-native"
+import { FlatList, Pressable, RefreshControl, View } from "react-native"
 import Animated, { FadeInDown } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { Input } from "@/components/form"
 import { ArrowIcon, CloseIcon, PlusIcon, SearchIcon } from "@/components/icons"
 import { Notch } from "@/components/notch"
-import { Rise, RoundButton, Skeleton } from "@/components/screen"
+import { Rise, RoundButton, Skeleton, usePull } from "@/components/screen"
 import { Segmented } from "@/components/segmented"
 import { Text } from "@/components/text"
 import { get, type Page, type Party, type Summary } from "@/lib/api"
@@ -115,6 +115,7 @@ export default function Khata() {
     getNextPageParam: (last, all) => (last.next ? all.length + 1 : undefined),
     enabled: !!token,
   })
+  const pull = usePull(() => Promise.all([list.refetch(), summary.refetch()]))
   if (!token) return <Redirect href="/" />
 
   const rows = list.data?.pages.flatMap((p) => p.results) ?? []
@@ -187,20 +188,18 @@ export default function Khata() {
             <Text className="mt-10 text-center text-[15px] text-ink-muted">{q || show !== "all" ? "No customer found." : "No customers yet. Add one with +."}</Text>
           )
         }
-        ListFooterComponent={list.isFetchingNextPage ? <ActivityIndicator color={tokens.lime} className="mt-4" /> : undefined}
+        ListFooterComponent={
+          list.isFetchingNextPage ? (
+            <View className="mt-2.5">
+              <CardSkeleton />
+            </View>
+          ) : undefined
+        }
         onEndReached={() => list.hasNextPage && !list.isFetchingNextPage && list.fetchNextPage()}
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: insets.bottom + 100, paddingHorizontal: 16 }}
-        refreshControl={
-          <RefreshControl
-            refreshing={list.isRefetching && !list.isFetchingNextPage}
-            onRefresh={() => void Promise.all([list.refetch(), summary.refetch()])}
-            tintColor={tokens.lime}
-            colors={["#000"]}
-            progressBackgroundColor={tokens.lime}
-          />
-        }
+        refreshControl={<RefreshControl {...pull} />}
       />
     </View>
   )

@@ -6,7 +6,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg"
 
 import { ArrowIcon, BellIcon, BookIcon, CalendarIcon, WarningIcon } from "@/components/icons"
 import { Logo } from "@/components/logo"
-import { Dot, Rise, RoundButton, Skeleton } from "@/components/screen"
+import { Dot, Rise, RoundButton, Skeleton, usePull } from "@/components/screen"
 import { Text } from "@/components/text"
 import { get, post, type Summary } from "@/lib/api"
 import { inr, initials } from "@/lib/format"
@@ -22,6 +22,7 @@ export default function Home() {
   const { session, set } = useSession()
   const token = session?.token ?? ""
   const summary = useQuery({ queryKey: ["summary"], queryFn: () => get<Summary>("summary/", token), enabled: !!token, staleTime: 5 * 60_000 })
+  const pull = usePull(summary.refetch)
   if (!session) return <Redirect href="/" />
 
   const s = summary.data
@@ -46,7 +47,7 @@ export default function Home() {
     <View className="flex-1 bg-canvas">
       <ScrollView
         contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: insets.bottom + 100, paddingHorizontal: 16, gap: 22 }}
-        refreshControl={<RefreshControl refreshing={summary.isRefetching} onRefresh={() => void summary.refetch()} tintColor={tokens.lime} colors={["#000"]} progressBackgroundColor={tokens.lime} />}
+        refreshControl={<RefreshControl {...pull} />}
       >
         <Rise i={0}>
           <View className="flex-row items-center justify-between">

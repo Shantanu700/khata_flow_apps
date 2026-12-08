@@ -1,5 +1,5 @@
 import type { BottomTabBarProps } from "expo-router/js-tabs"
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { Pressable, useWindowDimensions, View, type ViewStyle } from "react-native"
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -60,6 +60,17 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
       </Pressable>
     </View>
   )
+}
+
+/** The pull-down spinner shows only while a refresh the user pulled for runs. Background refetches (a filter
+ *  revisited, a screen refocused) stay silent, and loading anywhere else shows skeletons. */
+export function usePull(refresh: () => Promise<unknown>) {
+  const [refreshing, setRefreshing] = useState(false)
+  const onRefresh = () => {
+    setRefreshing(true)
+    refresh().finally(() => setRefreshing(false))
+  }
+  return { refreshing, onRefresh, tintColor: tokens.lime, colors: ["#000"], progressBackgroundColor: tokens.lime }
 }
 
 /** A placeholder block that breathes on the morph curve while its content loads. */
