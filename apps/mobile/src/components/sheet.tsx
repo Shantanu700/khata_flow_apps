@@ -5,6 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { scheduleOnRN } from "react-native-worklets"
 
+import { tr } from "@/lib/i18n"
 import { KeyboardRoom, useKeyboardLift } from "@/lib/keyboard"
 import { MORPH, SLIDE } from "@/lib/motion"
 
@@ -49,7 +50,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   return (
     <GestureHandlerRootView style={StyleSheet.absoluteFill} pointerEvents={open ? "auto" : "none"}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: "#000" }, dim]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={StyleSheet.absoluteFill} />
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("form.close")} onPress={onClose} style={StyleSheet.absoluteFill} />
       </Animated.View>
       <Animated.View style={[{ position: "absolute", left: 0, right: 0, bottom: 0 }, panel]} onLayout={(e) => (height.value = e.nativeEvent.layout.height)}>
         <View className="rounded-t-[32px] bg-surface px-5 pt-2" style={{ paddingBottom: insets.bottom + 16 }}>

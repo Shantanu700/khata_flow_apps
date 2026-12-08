@@ -5,10 +5,12 @@ import { useState } from "react"
 import { ErrorNote, PasswordInput, PrimaryButton, errorText } from "@/components/form"
 import { Step } from "@/components/step"
 import { ApiError, post, type Session } from "@/lib/api"
+import { useI18n } from "@/lib/i18n"
 import { useRegister } from "@/lib/register"
 import { useSession } from "@/lib/session"
 
 export default function PasswordStep() {
+  const { t, code } = useI18n()
   const { shop, username, set, reset } = useRegister()
   const setSession = useSession((s) => s.set)
   // The password stays in this screen only.
@@ -18,7 +20,7 @@ export default function PasswordStep() {
   const [mismatch, setMismatch] = useState(false)
 
   const open = useMutation({
-    mutationFn: () => post<Session>("auth/register/", { shop_name: shop, username, password, preferred_language: "en-IN" }),
+    mutationFn: () => post<Session>("auth/register/", { shop_name: shop, username, password, preferred_language: code }),
     onSuccess: (session) => {
       setSession(session)
       reset()
@@ -35,10 +37,10 @@ export default function PasswordStep() {
   })
 
   const submit = () => {
-    if (password.length < 8) return setError("Use at least 8 characters, and nothing too easy to guess.")
+    if (password.length < 8) return setError(t("auth.weak"))
     if (password !== confirm) {
       setMismatch(true)
-      return setError("The two passwords don't match. Type them again.")
+      return setError(t("auth.mismatch"))
     }
     setMismatch(false)
     setError("")
@@ -52,9 +54,9 @@ export default function PasswordStep() {
   }
 
   return (
-    <Step step={3} title="Set a password" sub="At least 8 characters." action={<PrimaryButton label="Open my shop" busyLabel="Opening your shop…" busy={open.isPending} onPress={submit} />}>
-      <PasswordInput autoFocus newPassword placeholder="Password" value={password} onChangeText={edit(setPassword)} invalid={mismatch} returnKeyType="next" />
-      <PasswordInput newPassword placeholder="Confirm password" value={confirm} onChangeText={edit(setConfirm)} invalid={mismatch} returnKeyType="done" onSubmitEditing={submit} />
+    <Step step={3} title={t("auth.passTitle")} sub={t("auth.passSub")} action={<PrimaryButton label={t("auth.registerSubmit")} busyLabel={t("auth.registerBusy")} busy={open.isPending} onPress={submit} />}>
+      <PasswordInput autoFocus newPassword placeholder={t("login.password")} value={password} onChangeText={edit(setPassword)} invalid={mismatch} returnKeyType="next" />
+      <PasswordInput newPassword placeholder={t("auth.confirm")} value={confirm} onChangeText={edit(setConfirm)} invalid={mismatch} returnKeyType="done" onSubmitEditing={submit} />
       <ErrorNote text={error} />
     </Step>
   )

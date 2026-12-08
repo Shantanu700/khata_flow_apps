@@ -16,7 +16,7 @@ export type Summary = {
 }
 
 /** A customer from GET /api/v1/parties/ (the fields the app shows). balance > 0: they owe the shop; < 0: advance. */
-export type Party = { id: number; name: string; balance: number | null; last_entry_on: string | null }
+export type Party = { id: number; name: string; aliases: string[]; is_active: boolean; balance: number | null; last_entry_on: string | null }
 
 export type Unit = "PACKET" | "KG" | "LITRE" | "PIECE"
 
@@ -50,6 +50,7 @@ export type AnyEntry = Omit<Entry, "kind"> & {
 /** A typed or spoken message from POST /api/v1/voice/text-commands/ or voice/commands/, and Khata's reply.
  *  clarification: the question Khata is asking, with answers to tap; timings_ms: each pipeline step's time. */
 export type VoiceCommand = {
+  detected_language?: string | null
   id: number
   chat: number | null
   stage: string
@@ -125,3 +126,6 @@ export const post = <T>(path: string, body: unknown, token?: string) => request<
 /** Updates send the whole object: the API takes PUT, never PATCH. */
 export const put = <T>(path: string, body: unknown, token: string) => request<T>("PUT", path, body, token)
 export const del = (path: string, token: string) => request<unknown>("DELETE", path, undefined, token)
+
+/** Customers, staff and the shop carry a photo key: the photo is at <path>/photo/?v=<photo_key>; null when none. */
+export type WithPhoto = { photo_key?: string | null }

@@ -9,37 +9,30 @@ import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withRep
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { create } from "zustand"
 
-import { BackIcon, CheckIcon, ListIcon, MicIcon, MutedIcon, PlayIcon, PlusIcon, VolumeIcon } from "@/components/icons"
+import { BackIcon, CheckIcon, CloseIcon, ListIcon, MicIcon, MutedIcon, PlayIcon, PlusIcon, VolumeIcon } from "@/components/icons"
 import { RoundButton, Skeleton } from "@/components/screen"
 import { Sheet } from "@/components/sheet"
-import { SpeakBar, type Said } from "@/components/speak-bar"
+import { SpeakBar, STEPS, Steps, type Said, type Ticks } from "@/components/speak-bar"
 import { Text } from "@/components/text"
 import { API_URL, get, type Chat, type Page, type VoiceCommand } from "@/lib/api"
 import { dayLabel, isoDay } from "@/lib/format"
 import { useKeyboardLift } from "@/lib/keyboard"
 import { ENTER, FADE } from "@/lib/motion"
+import { sourceOf } from "@/lib/entry"
+import { tr, trLocale, useI18n } from "@/lib/i18n"
 import { useSession } from "@/lib/session"
 import tokens from "../../tokens"
 
 const PAGE = 20
 const INK_SOFT = "#434343" // the design's muted text on paper
-const STAGE: Record<string, { label: string; dot: string }> = {
-  COMMITTED: { label: "Written", dot: tokens["chart-vasooli"] },
-  ANSWERED: { label: "Answered", dot: tokens.cyan },
-  NEEDS_CLARIFICATION: { label: "Asking", dot: tokens["heat-3"] },
-  FAILED: { label: "Didn't understand", dot: tokens.red },
-  CANCELLED: { label: "Cancelled", dot: tokens.hairline },
+const STAGE: Record<string, { stage: string; dot: string }> = {
+  COMMITTED: { stage: "COMMITTED", dot: tokens["chart-vasooli"] },
+  ANSWERED: { stage: "ANSWERED", dot: tokens.cyan },
+  NEEDS_CLARIFICATION: { stage: "NEEDS_CLARIFICATION", dot: tokens["heat-3"] },
+  FAILED: { stage: "FAILED", dot: tokens.red },
+  CANCELLED: { stage: "CANCELLED", dot: tokens.hairline },
 }
-/** The pipeline's steps and the timings_ms keys each adds up, as on the web. */
-const STEPS = [
-  { label: "Voice", keys: ["normalise"] },
-  { label: "Heard", keys: ["stt"] },
-  { label: "Understood", keys: ["intent"] },
-  { label: "Ledger", keys: ["resolve", "commit"] },
-  { label: "Reply", keys: ["tts"] },
-]
-const EXAMPLES = ["Sharma ji 500 credit", "How much does Sharma ji owe?", "Ramu is here today", "What is running low?"]
-const SOURCE: Record<string, string> = { AUDIO: "Spoken", TEXT: "Typed" }
+const EXAMPLES = [1, 2, 3, 4]
 const ms = (n: number) => `${Math.round(n).toLocaleString("en-IN")} ms`
 
 // Replies speak unless muted; the choice is kept on the phone.
@@ -96,7 +89,7 @@ function Countdown({ until }: { until: string }) {
     return () => clearInterval(tick)
   }, [])
   const left = Math.max(0, Math.round((new Date(until).getTime() - now) / 1000))
-  return <Text className="ml-1.5 text-[13px] text-[#434343]">{left ? `Answer within ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Time's up"}</Text>
+  return <Text className="ml-1.5 text-[13px] text-[#434343]">{left ? tr("bolo.answerIn", { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` }) : tr("bolo.expired")}</Text>
 }
 
 /** One exchange: the shopkeeper's message, then Khata's reply with its stage, the answers to tap when it's the open
@@ -108,24 +101,27 @@ function Message({ m, open, when, onAnswer, onPlay }: { m: VoiceCommand; open: b
   const done = STEPS.filter((s) => s.keys.some((k) => k in timings))
   const total = Object.values(timings).reduce((a, n) => a + n, 0)
   const asked = m.clarification
+  // The brand keeps its two tones inside "KhataFlow said", whatever the language puts around it.
+  const said = tr("bolo.replied").split("KhataFlow").concat("").slice(0, 2)
   return (
     <>
-      <UserBubble said={{ text: m.transcript || "…", audio: m.input_mode === "AUDIO" }} meta={`${SOURCE[m.input_mode] ?? "Typed"} · ${when}`} />
+      <UserBubble said={{ text: m.transcript || "…", audio: m.input_mode === "AUDIO" }} meta={`${sourceOf(m.input_mode) ?? tr("src.TEXT")} · ${when}`} />
       <Animated.View entering={FadeInDown.duration(ENTER.duration).easing(ENTER.easing)}>
         <View className="gap-3 rounded-[24px] rounded-bl-[8px] bg-paper p-5">
           <View className="flex-row items-center justify-between gap-3">
             <Text className="text-xs" style={{ color: INK_SOFT }}>
+              {said[0]}
               <Text weight="semibold" className="text-xs text-black">
                 Khata
                 <Text weight="semibold" className="text-xs text-[#467212]">
                   Flow
                 </Text>
               </Text>
-              {" said"}
+              {said[1]}
             </Text>
             <View className="flex-row items-center gap-1.5 rounded-full bg-black px-2.5 py-[5px]">
               <View className="size-2 rounded-full" style={{ backgroundColor: stage.dot }} />
-              <Text className="text-[11px] text-white">{stage.label}</Text>
+              <Text className="text-[11px] text-white">{tr(`bolo.stage.${stage.stage}`)}</Text>
             </View>
           </View>
           {!!m.response_text && <Text className="text-lg leading-[24px] text-black">{m.response_text}</Text>}
@@ -139,7 +135,7 @@ function Message({ m, open, when, onAnswer, onPlay }: { m: VoiceCommand; open: b
               <Countdown until={asked.expires_at} />
               {asked.kind !== "choose" && (
                 <Text className="w-full text-sm" style={{ color: INK_SOFT }}>
-                  {asked.kind === "confirm_create" ? "Say or type yes, no, or what to change." : "Answer by speaking or typing."}
+                  {asked.kind === "confirm_create" ? tr("bolo.changeHint") : tr("bolo.answerHint")}
                 </Text>
               )}
             </View>
@@ -147,13 +143,13 @@ function Message({ m, open, when, onAnswer, onPlay }: { m: VoiceCommand; open: b
           {(!!m.response_audio_url || done.length > 0) && (
             <View className="flex-row items-center gap-3">
               {!!m.response_audio_url && (
-                <Pressable accessibilityRole="button" accessibilityLabel="Hear reply again" onPress={onPlay} className="size-8 items-center justify-center rounded-full bg-black/10 active:opacity-70">
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("bolo.replay")} onPress={onPlay} className="size-8 items-center justify-center rounded-full bg-black/10 active:opacity-70">
                   <PlayIcon size={12} color="#000" />
                 </Pressable>
               )}
               {done.length > 0 && (
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded: steps }} onPress={() => setSteps((v) => !v)} className="flex-1 py-1.5">
-                  <Text className="text-xs" style={{ color: INK_SOFT }}>{`How it went · ${ms(total)}`}</Text>
+                  <Text className="text-xs" style={{ color: INK_SOFT }}>{`${tr("bolo.pipeline")} · ${ms(total)}`}</Text>
                 </Pressable>
               )}
             </View>
@@ -163,7 +159,7 @@ function Message({ m, open, when, onAnswer, onPlay }: { m: VoiceCommand; open: b
               {done.map((s) => (
                 <View key={s.label} className="flex-row items-center gap-2.5">
                   <CheckIcon size={14} color={tokens["chart-vasooli"]} />
-                  <Text className="flex-1 text-[13px] text-black">{s.label}</Text>
+                  <Text className="flex-1 text-[13px] text-black">{tr(s.label)}</Text>
                   <Text className="text-xs" style={{ color: INK_SOFT }}>
                     {ms(s.keys.reduce((a, k) => a + (timings[k] ?? 0), 0))}
                   </Text>
@@ -177,20 +173,27 @@ function Message({ m, open, when, onAnswer, onPlay }: { m: VoiceCommand; open: b
   )
 }
 
-/** While Khata works: the mic in a breathing lime ring. */
-function Working() {
+/** While Khata works: the mic in a breathing lime ring, Cancel, and the steps as the server finishes them. */
+function Working({ ticks, audio, onCancel }: { ticks: Ticks; audio: boolean; onCancel: () => void }) {
   const pulse = useSharedValue(0.35)
   useEffect(() => {
     pulse.value = withRepeat(withTiming(1, { duration: 700 }), -1, true)
   }, [pulse])
   const ring = useAnimatedStyle(() => ({ opacity: pulse.value }))
   return (
-    <Animated.View entering={FadeIn.duration(FADE)} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <View className="size-9 items-center justify-center">
-        <Animated.View style={[{ position: "absolute", inset: 0, borderRadius: 999, borderWidth: 3, borderColor: tokens.lime }, ring]} />
-        <MicIcon size={14} />
+    <Animated.View entering={FadeIn.duration(FADE)} style={{ gap: 12 }}>
+      <View className="flex-row items-center gap-3">
+        <View className="size-9 items-center justify-center">
+          <Animated.View style={[{ position: "absolute", inset: 0, borderRadius: 999, borderWidth: 3, borderColor: tokens.lime }, ring]} />
+          <MicIcon size={14} />
+        </View>
+        <Text className="flex-1 text-sm text-ink-muted">{tr("bolo.working")}</Text>
+        <Pressable accessibilityRole="button" onPress={onCancel} className="h-9 flex-row items-center gap-1.5 rounded-full bg-surface px-4 active:opacity-80">
+          <CloseIcon size={14} />
+          <Text className="text-[13px] text-ink">{tr("bolo.cancel")}</Text>
+        </Pressable>
       </View>
-      <Text className="text-sm text-ink-muted">Working it out…</Text>
+      <Steps ticks={ticks} audio={audio} />
     </Animated.View>
   )
 }
@@ -203,14 +206,14 @@ function Greeting() {
     return () => clearInterval(next)
   }, [])
   const hour = new Date().getHours()
-  const hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
+  const hello = tr(hour < 12 ? "bolo.hello.morning" : hour < 17 ? "bolo.hello.afternoon" : "bolo.hello.evening")
   return (
     <Animated.View entering={FadeIn.duration(ENTER.duration)} style={{ alignItems: "center", gap: 10, marginTop: 6 }}>
       <Text weight="light" className="text-center text-2xl leading-[29px] text-ink">
-        <Text weight="light" className="text-2xl text-ink-muted">{`${hello}!`}</Text> What shall I write today?
+        <Text weight="light" className="text-2xl text-ink-muted">{`${hello}!`}</Text> {tr("bolo.ask")}
       </Text>
       <Animated.View key={at} entering={FadeInDown.duration(500)}>
-        <Text className="text-center text-[15px] text-ink-muted">{`Try: “${EXAMPLES[at]}”`}</Text>
+        <Text className="text-center text-[15px] text-ink-muted">{tr("bolo.try", { text: tr(`bolo.example.${EXAMPLES[at]}`) })}</Text>
       </Animated.View>
     </Animated.View>
   )
@@ -225,18 +228,18 @@ function ChatList({ chats, openId, onOpen, more, onMore }: { chats: Chat[]; open
     if (days.at(-1)?.[0] === day) days.at(-1)![1].push(c)
     else days.push([day, [c]])
   }
-  const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })
+  const clock = (iso: string) => new Date(iso).toLocaleTimeString(trLocale(), { hour: "numeric", minute: "2-digit" })
   return (
     <View className="gap-4">
       <View className="gap-1">
         <Text weight="light" className="text-[26px] leading-[32px] text-ink">
-          Chats
+          {tr("bolo.chatsTitle")}
         </Text>
-        <Text className="text-sm text-ink-muted">Newest first</Text>
+        <Text className="text-sm text-ink-muted">{tr("bolo.chatsSub")}</Text>
       </View>
       <Pressable accessibilityRole="button" onPress={() => onOpen(null)} className="h-12 flex-row items-center justify-center gap-2 rounded-full bg-lime active:opacity-85">
         <PlusIcon size={16} color="#000" />
-        <Text className="text-[15px] text-black">New chat</Text>
+        <Text className="text-[15px] text-black">{tr("bolo.newChat")}</Text>
       </Pressable>
       <ScrollView style={{ maxHeight: height * 0.5 }} contentContainerStyle={{ gap: 4 }}>
         {days.map(([day, rows]) => (
@@ -252,7 +255,7 @@ function ChatList({ chats, openId, onOpen, more, onMore }: { chats: Chat[]; open
               >
                 <View className="flex-1">
                   <Text numberOfLines={1} className="text-[15px] text-ink">
-                    {c.title || "New chat"}
+                    {c.title || tr("bolo.newChat")}
                   </Text>
                   {!!c.last_reply && (
                     <Text numberOfLines={1} className="mt-0.5 text-[13px] text-ink-muted">
@@ -271,10 +274,10 @@ function ChatList({ chats, openId, onOpen, more, onMore }: { chats: Chat[]; open
             ))}
           </View>
         ))}
-        {chats.length === 0 && <Text className="px-3 py-4 text-sm text-ink-muted">No chats yet.</Text>}
+        {chats.length === 0 && <Text className="px-3 py-4 text-sm text-ink-muted">{tr("bolo.chatsNone")}</Text>}
         {more && (
           <Pressable accessibilityRole="button" onPress={onMore} className="h-10 items-center justify-center self-center rounded-full bg-raised px-4 active:opacity-80">
-            <Text className="text-[13px] text-ink">Show more</Text>
+            <Text className="text-[13px] text-ink">{tr("bolo.more")}</Text>
           </Pressable>
         )}
       </ScrollView>
@@ -285,12 +288,13 @@ function ChatList({ chats, openId, onOpen, more, onMore }: { chats: Chat[]; open
 /** Speak: one conversation with Khata. Lines go in through the lime bar (spoken or typed); each reply says what was
  *  written or answers the question, and speaks unless muted. Earlier chats are in the sheet. */
 export default function Speak() {
+  useI18n() // re-render when the language changes
   const insets = useSafeAreaInsets()
   const token = useSession((s) => s.session?.token) ?? ""
   const qc = useQueryClient()
   const { muted, toggle } = useMuted()
   const audio = useReplyAudio(token)
-  const bar = useRef<{ say: (line: string) => void }>(null)
+  const bar = useRef<{ say: (line: string) => void; cancel: () => void }>(null)
   const scroller = useRef<ScrollViewInstance>(null)
   const follow = useRef(true)
   const keyboard = useKeyboardLift()
@@ -300,6 +304,8 @@ export default function Speak() {
   const [pending, setPending] = useState<Said | null>(null)
   const [landed, setLanded] = useState<VoiceCommand | null>(null)
   const [error, setError] = useState("")
+  const [ticks, setTicks] = useState<Ticks>({})
+  const [cancelled, setCancelled] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
 
   const chats = useInfiniteQuery({
@@ -335,7 +341,7 @@ export default function Speak() {
   // Follow the conversation to its newest line (not when earlier messages load above).
   useEffect(() => {
     follow.current = true
-  }, [lastId, pending, error, openId])
+  }, [lastId, pending, error, openId, ticks, cancelled])
 
   const openChat = (id: number | null) => {
     if (busy) return
@@ -343,11 +349,12 @@ export default function Speak() {
     setOpenId(id)
     setLanded(null)
     setError("")
+    setCancelled(false)
     setSheetOpen(false)
   }
   const when = (iso: string) => {
     const at = new Date(iso)
-    return isoDay(at) === isoDay() ? at.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : dayLabel(isoDay(at))
+    return isoDay(at) === isoDay() ? at.toLocaleTimeString(trLocale(), { hour: "numeric", minute: "2-digit" }) : dayLabel(isoDay(at))
   }
   const room = useAnimatedStyle(() => ({ height: keyboard.open.value * keyboard.height.value }))
 
@@ -359,11 +366,11 @@ export default function Speak() {
     <View className="flex-1 bg-paper">
       <StatusBar style="dark" />
       <View className="flex-row items-center justify-between px-4" style={{ paddingTop: insets.top + 10 }}>
-        <RoundButton size={56} bg="#ffffff" label="Back" onPress={() => (audio.stop(), router.back())}>
+        <RoundButton size={56} bg="#ffffff" label={tr("nav.back")} onPress={() => (audio.stop(), router.back())}>
           <BackIcon size={20} color="#000" />
         </RoundButton>
-        <Text className="text-[22px] text-black">Speak</Text>
-        <RoundButton size={56} bg="#ffffff" label={muted ? "Unmute replies" : "Mute replies"} onPress={() => (muted || audio.stop(), toggle())}>
+        <Text className="text-[22px] text-black">{tr("screen.bolo.title")}</Text>
+        <RoundButton size={56} bg="#ffffff" label={muted ? tr("bolo.unmute") : tr("bolo.mute")} onPress={() => (muted || audio.stop(), toggle())}>
           {muted ? <MutedIcon size={20} color="#000" /> : <VolumeIcon size={20} color="#000" />}
         </RoundButton>
       </View>
@@ -371,12 +378,12 @@ export default function Speak() {
       <View className="mt-[18px] flex-1 rounded-t-[32px] bg-deep px-5 pt-6">
         <View className="flex-row items-center gap-3">
           <View className="flex-1 gap-0.5">
-            <Text className="text-xl leading-[25px] text-ink">Speak</Text>
+            <Text className="text-xl leading-[25px] text-ink">{tr("screen.bolo.title")}</Text>
             <Text numberOfLines={1} className="text-sm text-ink-muted">
-              {title || "Speak in your language"}
+              {title || tr("bolo.sub")}
             </Text>
           </View>
-          <RoundButton size={44} bg={tokens.surface} label="Chats" onPress={() => busy || setSheetOpen(true)}>
+          <RoundButton size={44} bg={tokens.surface} label={tr("bolo.chatsTitle")} onPress={() => busy || setSheetOpen(true)}>
             <ListIcon size={18} />
           </RoundButton>
         </View>
@@ -386,11 +393,13 @@ export default function Speak() {
           contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, gap: 16, paddingBottom: insets.bottom + 12 + 66 + 20, flexGrow: 1 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          onContentSizeChange={() => follow.current && (scroller.current?.scrollToEnd({ animated: true }), (follow.current = false))}
+          // Keeps following while the keyboard's room grows and steps come in, until the reader scrolls themselves.
+          onContentSizeChange={() => follow.current && scroller.current?.scrollToEnd({ animated: true })}
+          onScrollBeginDrag={() => (follow.current = false)}
         >
           {messages.hasNextPage && (
             <Pressable accessibilityRole="button" onPress={() => messages.fetchNextPage()} className="h-9 items-center justify-center self-center rounded-full bg-surface px-4 active:opacity-80">
-              <Text className="text-[13px] text-ink">Show earlier</Text>
+              <Text className="text-[13px] text-ink">{tr("bolo.earlier")}</Text>
             </Pressable>
           )}
           {loading ? (
@@ -407,7 +416,12 @@ export default function Speak() {
             <Message key={m.id} m={m} open={m.id === lastId && !busy} when={when(m.created_at)} onAnswer={(label) => bar.current?.say(label)} onPlay={() => audio.play(m)} />
           ))}
           {pending && <UserBubble said={pending} />}
-          {pending && <Working />}
+          {pending && <Working ticks={ticks} audio={!!pending.audio} onCancel={() => bar.current?.cancel()} />}
+          {cancelled && (
+            <Text accessibilityLiveRegion="polite" className="text-center text-sm text-ink-muted">
+              {tr("bolo.cancelled")}
+            </Text>
+          )}
           {!!error && (
             <Text accessibilityLiveRegion="polite" className="text-center text-sm text-red-ink">
               {error}
@@ -423,7 +437,9 @@ export default function Speak() {
         chat={openId ?? null}
         bubbles={false}
         fade={tokens.deep}
-        onSent={(s) => (setPending(s), setError(""), audio.stop())}
+        onSent={(s) => (setPending(s), setTicks({}), setError(""), setCancelled(false), audio.stop())}
+        onProgress={setTicks}
+        onCancelled={() => (setPending(null), setCancelled(true))}
         onFailed={(message) => (setPending(null), setError(message))}
         onLanded={(c) => {
           setPending(null)

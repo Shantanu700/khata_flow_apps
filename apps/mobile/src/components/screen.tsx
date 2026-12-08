@@ -9,6 +9,7 @@ import { create } from "zustand"
 
 import { BookIcon, BoxIcon, HomeIcon, ListIcon, MicIcon, UsersIcon } from "@/components/icons"
 import { Text } from "@/components/text"
+import { tr, useI18n } from "@/lib/i18n"
 import { signed } from "@/lib/format"
 import { ENTER, MORPH, SLIDE, STAGGER } from "@/lib/motion"
 import tokens from "../../tokens"
@@ -59,18 +60,19 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const active = state.routes[state.index].name
   // Below 380dp the round buttons shrink so Speak keeps its word and mic.
   const b = tabButtonSize(useWindowDimensions().width)
-  const hidden = useTabBar((t) => t.hidden)
+  const hidden = useTabBar((s) => s.hidden)
   const down = useSharedValue(0)
   useEffect(() => {
     down.value = withTiming(hidden ? 1 : 0, SLIDE)
   }, [hidden, down])
   const drop = useAnimatedStyle(() => ({ opacity: 1 - down.value, transform: [{ translateY: down.value * (b + 12 + insets.bottom + 12) }] }))
+  const { t } = useI18n()
   const tabs: { label: string; Icon: typeof HomeIcon; to?: string }[] = [
-    { label: "Home", Icon: HomeIcon, to: "home" },
-    { label: "Ledger", Icon: BookIcon, to: "khata" },
-    { label: "Stock", Icon: BoxIcon, to: "stock" },
-    { label: "Staff", Icon: UsersIcon, to: "staff" },
-    { label: "Entries", Icon: ListIcon, to: "entries" },
+    { label: t("screen.dash.title"), Icon: HomeIcon, to: "home" },
+    { label: t("screen.khata.title"), Icon: BookIcon, to: "khata" },
+    { label: t("screen.stock.title"), Icon: BoxIcon, to: "stock" },
+    { label: t("screen.staff.title"), Icon: UsersIcon, to: "staff" },
+    { label: t("screen.entries.title"), Icon: ListIcon, to: "entries" },
   ]
   return (
     <Animated.View pointerEvents={hidden ? "none" : "auto"} style={[{ position: "absolute", left: 12, right: 12, bottom: insets.bottom + 12, flexDirection: "row", gap: 10 }, drop]}>
@@ -89,7 +91,7 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Speak"
+        accessibilityLabel={t("screen.bolo.title")}
         onPress={() => router.push("/speak")}
         style={{ width: b + 12, height: b + 12, boxShadow: "0 8px 24px rgba(0,0,0,0.45)" }}
         className="items-center justify-center rounded-full bg-lime active:opacity-85"
@@ -105,7 +107,7 @@ export function Signed({ amount, className, ...props }: ComponentProps<typeof Te
   const tone = amount > 0 ? "text-red-ink" : amount < 0 ? "text-green-ink" : "text-ink"
   return (
     <Text weight="light" {...props} className={`${tone} ${className ?? ""}`}>
-      {amount === 0 ? "Clear" : signed(amount)}
+      {amount === 0 ? tr("khata.clear") : signed(amount)}
     </Text>
   )
 }

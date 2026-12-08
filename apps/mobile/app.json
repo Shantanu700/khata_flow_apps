@@ -40,6 +40,14 @@
         {
           "microphonePermission": "KhataFlow listens when you tap the mic, to write down what you say."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "KhataFlow uses your photos when you pick a picture for a customer, a staff member or your shop.",
+          "cameraPermission": "KhataFlow uses the camera when you take a photo of a customer, a staff member or your shop.",
+          "microphonePermission": "KhataFlow listens when you tap the mic, to write down what you say."
+        }
       ]
     ],
     "experiments": {

@@ -3,24 +3,26 @@ import { useState } from "react"
 
 import { ErrorNote, Input, PrimaryButton } from "@/components/form"
 import { Step } from "@/components/step"
+import { useI18n } from "@/lib/i18n"
 import { useRegister } from "@/lib/register"
 
 // The API's rule for usernames (RegisterSerializer).
 const USERNAME = /^[\w.@+-]+$/
 
 export default function UsernameStep() {
+  const { t } = useI18n()
   const { username, taken, set } = useRegister()
   const [error, setError] = useState("")
-  const shown = error || (taken ? "That username is already taken." : "")
+  const shown = error || (taken ? t("auth.taken") : "")
   const next = () => {
-    if (!USERNAME.test(username)) return setError("Use letters, numbers and . @ + - _ only, with no spaces.")
+    if (!USERNAME.test(username)) return setError(t("auth.userRule"))
     router.push("/register/password")
   }
   return (
-    <Step step={2} title="Pick a username" sub="You'll use it to log in." action={<PrimaryButton label="Next" onPress={next} />}>
+    <Step step={2} title={t("auth.userTitle")} sub={t("auth.userSub")} action={<PrimaryButton label={t("form.next")} onPress={next} />}>
       <Input
         autoFocus
-        placeholder="Username"
+        placeholder={t("login.username")}
         value={username}
         onChangeText={(v) => {
           set({ username: v, taken: false })

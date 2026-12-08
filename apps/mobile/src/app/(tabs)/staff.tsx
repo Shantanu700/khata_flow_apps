@@ -10,20 +10,21 @@ import { CalendarCheckIcon, CheckIcon, CloseIcon, CoinsIcon, PlusIcon, SearchIco
 import { Rise, RoundButton, Skeleton, tabButtonSize, usePull, useTabBar } from "@/components/screen"
 import { Segmented } from "@/components/segmented"
 import { Sheet } from "@/components/sheet"
-import { ADVANCE, DayDot, DayPicker, MARK_LABEL, Face, PayForm, SALARY, StaffForm, dueLabel, dueOf, lastDays, refreshStaff, salaryLeft, useMarkToday, useSetDay, type DayMark, type Money } from "@/components/staff"
+import { ADVANCE, DayDot, DayMenu, MARK_LABEL, Face, PayForm, SALARY, StaffForm, dueLabel, dueOf, lastDays, refreshStaff, salaryLeft, useMarkToday, useSetDay, type DayMark, type Money } from "@/components/staff"
 import { Text } from "@/components/text"
 import { get, type Page, type Staff, type Summary } from "@/lib/api"
 import { dayLabel, inr } from "@/lib/format"
 import { ENTER, STAGGER } from "@/lib/motion"
+import { useI18n } from "@/lib/i18n"
 import { useSession } from "@/lib/session"
 import tokens from "../../../tokens"
 
 const PAGE = 20
 type Show = "all" | "yes" | "no"
 const SHOW = [
-  { value: "all", label: "All" },
-  { value: "yes", label: "Took advance" },
-  { value: "no", label: "No advance" },
+  { value: "all", label: "staff.show.all" },
+  { value: "yes", label: "staff.show.advance" },
+  { value: "no", label: "staff.show.none" },
 ] as const
 
 const markOf = (s: Staff, iso: string): DayMark => (!s.attendance_14d?.includes(iso) ? "absent" : s.half_days_14d?.includes(iso) ? "half" : "present")
@@ -43,10 +44,11 @@ function StaffCard({
   token: string
   marking: boolean
   onOpen: () => void
-  onDay: (on: string, current: DayMark) => void
+  onDay: (on: string, mark: DayMark) => void
   onMark: () => void
   onPay: (kind: Money) => void
 }) {
+  const { t } = useI18n()
   const due = dueOf(s)
   const left = salaryLeft(s)
   const salary = s.monthly_salary ?? 0
@@ -60,13 +62,15 @@ function StaffCard({
 
   return (
     <View className="gap-4 rounded-[32px] bg-surface p-5">
-      <Pressable accessibilityRole="button" accessibilityLabel={`${s.name}'s full account`} onPress={onOpen} className="flex-row items-center gap-3 active:opacity-80">
+      <Pressable accessibilityRole="button" accessibilityLabel={t("staff.fullAccount", { name: s.name })} onPress={onOpen} className="flex-row items-center gap-3 active:opacity-80">
         <Face s={s} size={44} token={token} />
         <View className="flex-1">
           <Text numberOfLines={1} className="text-xl text-ink">
             {s.name}
           </Text>
-          <Text numberOfLines={1} className="text-[13px] text-ink-muted">{`${inr(salary)} / month`}</Text>
+          <Text numberOfLines={1} className="text-[13px] text-ink-muted">
+            {t("staff.perMonth", { salary: inr(salary) })}
+          </Text>
         </View>
         <View className="items-end">
           <Text weight="light" className={`text-[26px] leading-[30px] ${due < 0 ? "text-red-ink" : "text-ink"}`}>
@@ -79,8 +83,8 @@ function StaffCard({
       <View className="gap-2">
         {(advances > 0 || paid > 0) && (
           <View className="flex-row flex-wrap gap-x-4 gap-y-1">
-            {advances > 0 && <Given color={ADVANCE} text={`${inr(advances)} advance given`} />}
-            {paid > 0 && <Given color={SALARY} text={`${inr(paid)} salary paid`} />}
+            {advances > 0 && <Given color={ADVANCE} text={t("staff.advanceGiven", { amount: inr(advances) })} />}
+            {paid > 0 && <Given color={SALARY} text={t("staff.salaryGiven", { amount: inr(paid) })} />}
           </View>
         )}
         <View accessible={false} className="h-2 flex-row overflow-hidden rounded-full bg-canvas">
@@ -91,16 +95,16 @@ function StaffCard({
 
       <View className="gap-2">
         <View className="flex-row justify-between">
-          <Text className="text-xs text-ink-muted">Last 14 days</Text>
-          <Text className="text-xs text-ink-muted">{`${present} / 14 days`}</Text>
+          <Text className="text-xs text-ink-muted">{t("chart.sub")}</Text>
+          <Text className="text-xs text-ink-muted">{t("staff.presentOf", { present, count: 14 })}</Text>
         </View>
-        <View accessibilityLabel="Attendance, last 14 days" className="flex-row gap-1">
+        <View accessibilityLabel={t("staff.last14")} className="flex-row gap-1">
           {days.map((iso, i) => {
             const mark = markOf(s, iso)
             return (
-              <Pressable key={iso} accessibilityRole="button" accessibilityLabel={`${dayLabel(iso)}, ${MARK_LABEL[mark]}. Change.`} onPress={() => onDay(iso, mark)} hitSlop={{ top: 8, bottom: 8 }} className="flex-1">
-                <DayDot mark={mark} ground={tokens.canvas} today={i === 13} style={{ height: 22 }} />
-              </Pressable>
+              <DayMenu key={iso} on={iso} current={mark} onPick={(m) => onDay(iso, m)} label={`${dayLabel(iso)}, ${MARK_LABEL[mark]}`} hitSlop={{ top: 8, bottom: 8 }} className="flex-1 items-center">
+                <DayDot mark={mark} ground={tokens.canvas} today={i === 13} style={{ width: "100%", maxWidth: 24, aspectRatio: 1 }} />
+              </DayMenu>
             )
           })}
         </View>
@@ -108,8 +112,8 @@ function StaffCard({
 
       <View className="flex-row gap-2">
         <Action
-          label={here ? "Present" : "Attendance"}
-          a11y={here ? "Remove today's attendance" : "Mark today's attendance"}
+          label={here ? t("staff.btn.attendanceDone") : t("staff.btn.attendance")}
+          a11y={here ? t("staff.unmarkTitle") : t("staff.markTitle")}
           pressed={here}
           disabled={marking}
           onPress={onMark}
@@ -118,8 +122,8 @@ function StaffCard({
           wide
           Icon={here ? CheckIcon : CalendarCheckIcon}
         />
-        <Action label="Advance" a11y={left <= 0 ? "This month's full salary is paid" : "Gave advance"} disabled={left <= 0} onPress={() => onPay("STAFF_ADVANCE")} className="bg-raised" Icon={CoinsIcon} />
-        <Action label="Salary" a11y={left <= 0 ? "This month's full salary is paid" : "Paid salary"} disabled={left <= 0} onPress={() => onPay("SALARY_PAID")} className="bg-raised" Icon={WalletIcon} />
+        <Action label={t("staff.btn.advance")} a11y={left <= 0 ? t("staff.salaryGone") : t("staff.gaveAdvance")} disabled={left <= 0} onPress={() => onPay("STAFF_ADVANCE")} className="bg-raised" Icon={CoinsIcon} />
+        <Action label={t("staff.btn.salary")} a11y={left <= 0 ? t("staff.salaryGone") : t("staff.paidSalary")} disabled={left <= 0} onPress={() => onPay("SALARY_PAID")} className="bg-raised" Icon={WalletIcon} />
       </View>
     </View>
   )
@@ -202,6 +206,7 @@ function CardSkeleton() {
 }
 
 export default function StaffScreen() {
+  const { t } = useI18n()
   const insets = useSafeAreaInsets()
   const width = useWindowDimensions().width
   const token = useSession((s) => s.session?.token) ?? ""
@@ -233,7 +238,7 @@ export default function StaffScreen() {
   const mark = useMarkToday(token)
 
   // The sheet keeps its last form while it slides away; `n` gives each opening a fresh one.
-  type Form = { mode: "pay"; s: Staff; kind: Money } | { mode: "day"; s: Staff; on: string; current: DayMark } | { mode: "new" }
+  type Form = { mode: "pay"; s: Staff; kind: Money } | { mode: "new" }
   const [form, setForm] = useState<(Form & { n: number }) | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const closeSheet = useCallback(() => setSheetOpen(false), [])
@@ -258,35 +263,31 @@ export default function StaffScreen() {
           <View className="flex-row items-end justify-between gap-3 pt-1">
             <View className="shrink">
               <Text weight="light" className="text-[34px] leading-[39px] tracking-[-0.34px] text-ink">
-                Staff
+                {t("staff.title")}
               </Text>
-              {dues ? (
-                <Text className="mt-1 text-[17px] text-ink-muted">{`${dues.length} ${dues.length === 1 ? "person" : "people"} · ${inr(owed)} due`}</Text>
-              ) : (
-                <Skeleton width={150} height={14} style={{ marginTop: 9, marginBottom: 5 }} />
-              )}
+              {dues ? <Text className="mt-1 text-[17px] text-ink-muted">{t("staff.sub", { count: dues.length, due: inr(owed) })}</Text> : <Skeleton width={150} height={14} style={{ marginTop: 9, marginBottom: 5 }} />}
             </View>
             <View className="flex-row gap-1.5">
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={searching ? "Close search" : "Search staff"}
+                accessibilityLabel={searching ? t("search.close") : t("staff.searchLabel")}
                 onPress={searching ? closeSearch : () => setSearching(true)}
                 className="size-12 items-center justify-center rounded-full border border-raised active:opacity-80"
               >
                 {searching ? <CloseIcon size={18} /> : <SearchIcon size={18} />}
               </Pressable>
-              <RoundButton size={48} bg={tokens.surface} label="New staff" onPress={() => open({ mode: "new" })}>
+              <RoundButton size={48} bg={tokens.surface} label={t("staff.new")} onPress={() => open({ mode: "new" })}>
                 <PlusIcon size={18} />
               </RoundButton>
             </View>
           </View>
         </Rise>
         {searching ? (
-          <Input placeholder="Search name" value={query} onChangeText={setQuery} autoFocus autoCorrect={false} returnKeyType="search" className="h-12" />
+          <Input placeholder={t("staff.search")} value={query} onChangeText={setQuery} autoFocus autoCorrect={false} returnKeyType="search" className="h-12" />
         ) : (
           <Rise i={1}>
             <View className="self-start">
-              <Segmented label="Show" options={SHOW} value={show} onChange={setShow} />
+              <Segmented label={t("stock.showLabel")} options={SHOW.map((o) => ({ value: o.value, label: t(o.label) }))} value={show} onChange={setShow} />
             </View>
           </Rise>
         )}
@@ -306,7 +307,7 @@ export default function StaffScreen() {
               token={token}
               marking={mark.isPending && mark.variables?.id === item.id}
               onOpen={() => router.push({ pathname: "/staff/[id]", params: { id: item.id } })}
-              onDay={(on, current) => open({ mode: "day", s: item, on, current })}
+              onDay={(on, m) => setDay(item, on, m)}
               onMark={() => mark.mutate(item)}
               onPay={(kind) => open({ mode: "pay", s: item, kind })}
             />
@@ -321,10 +322,10 @@ export default function StaffScreen() {
             </View>
           ) : list.isError ? (
             <Pressable onPress={() => list.refetch()} className="rounded-[20px] bg-danger-soft/15 px-5 py-3">
-              <Text className="text-sm text-red-ink">Couldn&apos;t load. Tap to retry.</Text>
+              <Text className="text-sm text-red-ink">{t("error.loadRetry")}</Text>
             </Pressable>
           ) : (
-            <Text className="py-6 text-center text-[15px] text-ink-muted">{q || show !== "all" ? "No staff found." : "No staff yet. Add one with +."}</Text>
+            <Text className="py-6 text-center text-[15px] text-ink-muted">{q || show !== "all" ? t("staff.none") : t("staff.empty")}</Text>
           )
         }
         ListFooterComponent={
@@ -345,7 +346,6 @@ export default function StaffScreen() {
       <Sheet open={sheetOpen} onClose={closeSheet}>
         {form?.mode === "pay" && <PayForm key={form.n} s={form.s} kind={form.kind} token={token} onDone={done} />}
         {form?.mode === "new" && <StaffForm key={form.n} s={null} token={token} onDone={done} />}
-        {form?.mode === "day" && <DayPicker key={form.n} name={form.s.name} on={form.on} current={form.current} onPick={(m) => (setDay(form.s, form.on, m), closeSheet())} />}
       </Sheet>
     </View>
   )

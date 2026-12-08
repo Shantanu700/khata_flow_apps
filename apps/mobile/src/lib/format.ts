@@ -1,3 +1,5 @@
+import { tr, trLocale } from "@/lib/i18n"
+
 /** ₹1,25,000 (Indian grouping), paise only when non-zero, like the backend's format_inr. */
 export function inr(amount: number): string {
   const sign = amount < 0 ? "-" : ""
@@ -20,23 +22,25 @@ export function daysAgo(iso: string, today = new Date()): number {
 
 /** "Last entry today / yesterday / 3 days ago" (the API's customer.last* copy). */
 export function lastLabel(iso: string | null | undefined, today = new Date()): string {
-  if (!iso) return "No entries"
+  if (!iso) return tr("customer.noEntries")
   const ago = daysAgo(iso, today)
-  return ago === 0 ? "Last entry today" : ago === 1 ? "Last entry yesterday" : `Last entry ${ago} days ago`
+  return ago === 0 ? tr("customer.lastToday") : ago === 1 ? tr("customer.lastYesterday") : tr("customer.lastDaysAgo", { days: ago })
 }
 
 /** A balance as the web shows it: −₹ when they owe the shop, +₹ when they've paid ahead. */
 export const signed = (n: number) => (n > 0 ? `−${inr(n)}` : n < 0 ? `+${inr(-n)}` : inr(0))
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+const dateOf = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number)
+  return new Date(y, (m || 1) - 1, d || 1)
+}
 
-/** "Today", "Yesterday", else "5 Dec" (the API's day.* copy, then a short date). */
+/** "Today", "Yesterday", else "5 Dec", in the shop's language (the API's day.* copy, then a short date). */
 export function dayLabel(iso: string, today = new Date()): string {
   const ago = daysAgo(iso, today)
-  if (ago === 0) return "Today"
-  if (ago === 1) return "Yesterday"
-  const [, m, d] = iso.split("-").map(Number)
-  return `${d} ${MONTHS[m - 1]}`
+  if (ago === 0) return tr("day.today")
+  if (ago === 1) return tr("day.yesterday")
+  return dateOf(iso).toLocaleDateString(trLocale(), { day: "numeric", month: "short" })
 }
 
 /** A stock quantity as the web shows it: 2.5, 12, never 12.000. */
@@ -45,6 +49,5 @@ export const qty = (n: number | null | undefined) => String(Number(n ?? 0))
 /** A local calendar day as the API writes it: 2026-12-08. */
 export const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
-/** "December 2026" for "2026-12". */
-export const monthLabel = (month: string) => `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`
+/** "December 2026" for "2026-12", in the shop's language. */
+export const monthLabel = (month: string) => dateOf(`${month}-01`).toLocaleDateString(trLocale(), { month: "long", year: "numeric" })

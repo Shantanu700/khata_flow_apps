@@ -5,45 +5,57 @@ import { FlatList, Pressable, RefreshControl, TextInput, View } from "react-nati
 import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
+import { CustomerForm } from "@/components/customer-form"
 import { ErrorNote, PrimaryButton, errorText } from "@/components/form"
-import { BackIcon, PencilIcon } from "@/components/icons"
+import { BackIcon, PencilIcon, UndoIcon } from "@/components/icons"
+import { Face, photoSrc } from "@/components/photo"
 import { Dot, Rise, RoundButton, Signed, Skeleton, usePull } from "@/components/screen"
 import { Segmented } from "@/components/segmented"
 import { Sheet } from "@/components/sheet"
 import { SpeakBar } from "@/components/speak-bar"
 import { Text } from "@/components/text"
-import { get, post, type Entry, type EntryKind, type Page, type Party } from "@/lib/api"
+import { UndoForm } from "@/components/undo"
+import { get, post, type Entry, type Page, type Party, type WithPhoto } from "@/lib/api"
 import { dayLabel, inr, lastLabel, signed } from "@/lib/format"
+import { KIND, sourceOf } from "@/lib/entry"
+import { useI18n } from "@/lib/i18n"
 import { useLiftOnFocus } from "@/lib/keyboard"
 import { ENTER, FADE, STAGGER } from "@/lib/motion"
 import { useSession } from "@/lib/session"
 import tokens from "../../../../tokens"
 
 const PAGE = 20
-const KIND: Record<EntryKind, { label: string; dot: string }> = {
-  CREDIT_GIVEN: { label: "Credit", dot: tokens["chart-udhaar"] },
-  PAYMENT_RECEIVED: { label: "Payment", dot: tokens["chart-vasooli"] },
-  REVERSAL: { label: "Undo", dot: tokens.hairline },
-}
-const SOURCE: Record<string, string> = { AUDIO: "Spoken", TEXT: "Typed" }
 
-/** One ledger line: what happened and when on the left, the amount and the balance after it on the right. */
-function EntryRow({ e }: { e: Entry }) {
+/** One ledger line: what happened and when on the left, the amount and the balance after it on the right, then
+ *  undo for a line that can still be undone. */
+function EntryRow({ e, onUndo }: { e: Entry; onUndo: () => void }) {
+  const { t } = useI18n()
   const undo = e.kind === "REVERSAL"
-  const meta = [dayLabel(e.occurred_on), SOURCE[e.voice_command_input_mode] ?? "By hand", e.is_reversed ? "undone" : undo ? `entry #${e.reverses} undone` : ""]
+  const meta = [dayLabel(e.occurred_on), sourceOf(e.voice_command_input_mode) ?? t("src.MANUAL"), e.is_reversed ? t("entry.undone") : undo ? t("entry.undid", { id: e.reverses }) : ""]
   return (
-    <View className={`flex-row items-center gap-3 py-3.5 ${e.is_reversed || undo ? "opacity-50" : ""}`}>
-      <View className="size-10 items-center justify-center rounded-full bg-raised">
-        <View className="size-[9px] rounded-full" style={{ backgroundColor: KIND[e.kind].dot }} />
+    <View className="flex-row items-center gap-3 py-3.5">
+      <View className={`flex-1 flex-row items-center gap-3 ${e.is_reversed || undo ? "opacity-50" : ""}`}>
+        <View className="size-10 items-center justify-center rounded-full bg-raised">
+          <View className="size-[9px] rounded-full" style={{ backgroundColor: KIND[e.kind].dot }} />
+        </View>
+        <View className="flex-1 gap-0.5">
+          <Text className="text-base text-ink">{KIND[e.kind].label}</Text>
+          <Text numberOfLines={1} className="text-[13px] text-ink-muted">
+            {meta.filter(Boolean).join(" · ")}
+          </Text>
+        </View>
+        <View className="items-end gap-0.5">
+          <Text className={`text-[17px] text-ink ${e.is_reversed ? "line-through" : ""}`}>{undo ? `#${e.reverses}` : inr(e.amount ?? 0)}</Text>
+          {e.running_balance !== null && <Text className="text-[13px] text-ink-muted">{`${t("col.balance")} ${signed(e.running_balance)}`}</Text>}
+        </View>
       </View>
-      <View className="flex-1 gap-0.5">
-        <Text className="text-base text-ink">{KIND[e.kind].label}</Text>
-        <Text numberOfLines={1} className="text-[13px] text-ink-muted">{meta.filter(Boolean).join(" · ")}</Text>
-      </View>
-      <View className="items-end gap-0.5">
-        <Text className={`text-[17px] text-ink ${e.is_reversed ? "line-through" : ""}`}>{undo ? `#${e.reverses}` : inr(e.amount ?? 0)}</Text>
-        {e.running_balance !== null && <Text className="text-[13px] text-ink-muted">Balance {signed(e.running_balance)}</Text>}
-      </View>
+      {!undo && !e.is_reversed ? (
+        <RoundButton size={40} bg={tokens.raised} label={t("entry.undoLabel", { id: e.id })} onPress={onUndo}>
+          <UndoIcon size={16} color={tokens["ink-muted"]} />
+        </RoundButton>
+      ) : (
+        <View className="w-10" />
+      )}
     </View>
   )
 }
@@ -60,6 +72,7 @@ function RowSkeleton() {
         <Skeleton width={56} height={15} />
         <Skeleton width={90} height={11} />
       </View>
+      <Skeleton width={40} height={40} />
     </View>
   )
 }
@@ -68,13 +81,10 @@ const Divider = () => <View className="h-px bg-raised" />
 
 type Money = "CREDIT_GIVEN" | "PAYMENT_RECEIVED"
 const MAX = 1_000_000
-const MONEY = [
-  { value: "CREDIT_GIVEN", label: "Credit" },
-  { value: "PAYMENT_RECEIVED", label: "Payment" },
-] as const
 
 /** Write credit or a payment in the sheet: the amount, and the balance it leaves. */
 function EntryForm({ c, first, token, onDone }: { c: Party; first: Money; token: string; onDone: () => void }) {
+  const { t } = useI18n()
   const lift = useLiftOnFocus()
   const [kind, setKind] = useState<Money>(first)
   const [amount, setAmount] = useState("")
@@ -90,8 +100,8 @@ function EntryForm({ c, first, token, onDone }: { c: Party; first: Money; token:
     onError: (e) => setError(errorText(e)),
   })
   const submit = () => {
-    if (val <= 0) return setError("Enter an amount.")
-    if (val > MAX) return setError(`Enter at most ${inr(MAX)}.`)
+    if (val <= 0) return setError(t("form.enterAmount"))
+    if (val > MAX) return setError(t("form.max", { max: inr(MAX) }))
     setError("")
     save.mutate()
   }
@@ -99,15 +109,19 @@ function EntryForm({ c, first, token, onDone }: { c: Party; first: Money; token:
   return (
     <View className="gap-5">
       <View className="flex-row items-center justify-between gap-3">
-        <Text weight="light" numberOfLines={1} className="shrink text-[26px] leading-[32px] text-ink">{c.name}</Text>
-        <Segmented label="What to write" options={MONEY} value={kind} onChange={(k) => (setKind(k), setError(""))} />
+        <Text weight="light" numberOfLines={1} className="shrink text-[26px] leading-[32px] text-ink">
+          {c.name}
+        </Text>
+        <Segmented label={t("khata.whatToWrite")} options={(["CREDIT_GIVEN", "PAYMENT_RECEIVED"] as const).map((k) => ({ value: k, label: KIND[k].label }))} value={kind} onChange={(k) => (setKind(k), setError(""))} />
       </View>
 
       <View className="gap-3">
         <View className="h-16 flex-row items-center gap-2 rounded-full bg-raised px-[22px]">
-          <Text weight="light" className="text-2xl text-ink-muted">₹</Text>
+          <Text weight="light" className="text-2xl text-ink-muted">
+            ₹
+          </Text>
           <TextInput
-            accessibilityLabel="Amount"
+            accessibilityLabel={t("col.amount")}
             value={amount}
             // Whole rupees, as on the web.
             onChangeText={(v) => (setAmount(v.replace(/\D/g, "").slice(0, 7)), setError(""))}
@@ -122,7 +136,7 @@ function EntryForm({ c, first, token, onDone }: { c: Party; first: Money; token:
         {paying && owed > 0 && (
           <Animated.View entering={FadeIn.duration(FADE)} exiting={FadeOut.duration(FADE)} style={{ alignSelf: "flex-start" }}>
             <Pressable accessibilityRole="button" onPress={() => (setAmount(String(owed)), setError(""))} className="rounded-full bg-raised px-4 py-2 active:opacity-80">
-              <Text className="text-[13px] text-ink">Full {inr(owed)}</Text>
+              <Text className="text-[13px] text-ink">{t("khata.payAll", { amount: inr(owed) })}</Text>
             </Pressable>
           </Animated.View>
         )}
@@ -131,30 +145,32 @@ function EntryForm({ c, first, token, onDone }: { c: Party; first: Money; token:
       <View accessibilityLiveRegion="polite" className="flex-row items-center justify-between rounded-[20px] bg-canvas px-5 py-4">
         <View className="flex-row items-center gap-2">
           <Dot color={KIND[kind].dot} />
-          <Text className="text-sm text-ink-muted">New balance</Text>
+          <Text className="text-sm text-ink-muted">{t("khata.newBalance")}</Text>
         </View>
-        {next === 0 ? <Text className="text-[17px] text-ink">Account clear</Text> : <Signed amount={next} className="text-[17px]" />}
+        {next === 0 ? <Text className="text-[17px] text-ink">{t("khata.settledShort")}</Text> : <Signed amount={next} className="text-[17px]" />}
       </View>
       <ErrorNote text={error} />
-      <PrimaryButton label={paying ? "Write payment" : "Write credit"} busyLabel="Saving…" busy={save.isPending} onPress={submit} />
+      <PrimaryButton label={paying ? t("khata.writePayment") : t("khata.writeCredit")} busyLabel={t("form.saving")} busy={save.isPending} onPress={submit} />
     </View>
   )
 }
 
 export default function Customer() {
+  const { t } = useI18n()
   const insets = useSafeAreaInsets()
   const id = Number(useLocalSearchParams<{ id: string }>().id)
   const token = useSession((s) => s.session?.token) ?? ""
   const qc = useQueryClient()
   const party = useQuery({
     queryKey: ["party", id],
-    queryFn: () => get<Party>(`parties/${id}/`, token),
+    queryFn: () => get<Party & WithPhoto>(`parties/${id}/`, token),
     enabled: !!token,
-    // The list already has this customer, so the screen opens filled in and refreshes behind it.
+    // The list already has this customer, so the screen opens filled in and refreshes behind it. (Home's top-customers
+    // query shares the key but isn't paged, hence `pages?`.)
     placeholderData: () =>
       qc
         .getQueriesData<InfiniteData<Page<Party>>>({ queryKey: ["customers"] })
-        .flatMap(([, d]) => d?.pages.flatMap((p) => p.results) ?? [])
+        .flatMap(([, d]) => d?.pages?.flatMap((p) => p.results) ?? [])
         .find((p) => p.id === id),
   })
   const entries = useInfiniteQuery({
@@ -166,7 +182,7 @@ export default function Customer() {
   })
   const pull = usePull(() => Promise.all([party.refetch(), entries.refetch()]))
   // The sheet keeps its last form while it slides away; `n` gives each opening a fresh one.
-  const [form, setForm] = useState<{ kind: Money; n: number } | null>(null)
+  const [form, setForm] = useState<{ kind: Money | "edit" | "undo"; e?: Entry; n: number } | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const closeSheet = useCallback(() => setSheetOpen(false), [])
   const refresh = () => {
@@ -177,18 +193,26 @@ export default function Customer() {
   const c = party.data
   const rows = entries.data?.pages.flatMap((p) => p.results) ?? []
   const count = entries.data?.pages[0]?.count
-  const write = (kind: Money) => (setForm({ kind, n: (form?.n ?? 0) + 1 }), setSheetOpen(true))
+  const write = (kind: Money | "edit" | "undo", e?: Entry) => (setForm({ kind, e, n: (form?.n ?? 0) + 1 }), setSheetOpen(true))
 
   const header = (
     <View className="gap-[18px] pb-[18px]">
       <Rise i={0}>
         <View className="flex-row items-center justify-between gap-3">
-          <RoundButton size={52} bg={tokens.surface} label="All customers" onPress={() => router.back()}>
+          <RoundButton size={52} bg={tokens.surface} label={t("khata.back")} onPress={() => router.back()}>
             <BackIcon size={20} />
           </RoundButton>
-          {c ? <Text numberOfLines={1} className="shrink text-xl text-ink">{c.name}</Text> : <Skeleton width={110} height={18} />}
-          {/* Edits the customer once that form exists. */}
-          <RoundButton size={52} bg={tokens.surface} label={c ? `Edit ${c.name}` : "Edit"}>
+          {c ? (
+            <View className="shrink flex-row items-center gap-2.5">
+              <Face name={c.name} src={photoSrc(`parties/${c.id}`, c.photo_key)} size={32} token={token} bg={tokens.surface} />
+              <Text numberOfLines={1} className="shrink text-xl text-ink">
+                {c.name}
+              </Text>
+            </View>
+          ) : (
+            <Skeleton width={140} height={18} />
+          )}
+          <RoundButton size={52} bg={tokens.surface} label={t("form.edit", { name: c?.name ?? "" })} onPress={c ? () => write("edit") : undefined}>
             <PencilIcon size={18} />
           </RoundButton>
         </View>
@@ -208,7 +232,9 @@ export default function Customer() {
             {(["CREDIT_GIVEN", "PAYMENT_RECEIVED"] as const).map((k) => (
               <Pressable key={k} accessibilityRole="button" disabled={!c} onPress={() => write(k)} className="h-[50px] flex-1 flex-row items-center justify-center gap-2 rounded-full bg-raised active:opacity-80">
                 <Dot color={KIND[k].dot} />
-                <Text weight="medium" className="text-[15px] text-ink">{KIND[k].label}</Text>
+                <Text weight="medium" className="text-[15px] text-ink">
+                  {KIND[k].label}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -217,7 +243,7 @@ export default function Customer() {
 
       <Rise i={2}>
         <View className="flex-row items-baseline px-1.5">
-          <Text className="text-xl text-ink">Entries</Text>
+          <Text className="text-xl text-ink">{t("screen.entries.title")}</Text>
           {count !== undefined && <Text className="text-sm text-ink-muted"> · {count}</Text>}
         </View>
       </Rise>
@@ -232,10 +258,14 @@ export default function Customer() {
         ListHeaderComponent={header}
         // The rows sit in one rounded panel: the first and last rows carry its top and bottom.
         renderItem={({ item, index }) => (
-          <Animated.View entering={FadeInDown.delay(index < 8 ? (index + 3) * STAGGER : 0).duration(ENTER.duration).easing(ENTER.easing)}>
-            <View className={`bg-surface px-5 ${index === 0 ? "rounded-t-[32px] pt-1.5" : ""} ${index === rows.length - 1 && !entries.hasNextPage ? "rounded-b-[32px] pb-1.5" : ""}`}>
+          <Animated.View
+            entering={FadeInDown.delay(index < 8 ? (index + 3) * STAGGER : 0)
+              .duration(ENTER.duration)
+              .easing(ENTER.easing)}
+          >
+            <View className={`bg-surface pl-5 pr-2.5 ${index === 0 ? "rounded-t-[32px] pt-1.5" : ""} ${index === rows.length - 1 && !entries.hasNextPage ? "rounded-b-[32px] pb-1.5" : ""}`}>
               {index > 0 && <Divider />}
-              <EntryRow e={item} />
+              <EntryRow e={item} onUndo={() => write("undo", item)} />
             </View>
           </Animated.View>
         )}
@@ -251,10 +281,10 @@ export default function Customer() {
             </View>
           ) : entries.isError ? (
             <Pressable onPress={() => entries.refetch()} className="rounded-[20px] bg-danger-soft/15 px-5 py-3">
-              <Text className="text-sm text-red-ink">Couldn't load. Tap to retry.</Text>
+              <Text className="text-sm text-red-ink">{t("error.loadRetry")}</Text>
             </Pressable>
           ) : (
-            <Text className="mt-6 text-center text-[15px] text-ink-muted">No entries</Text>
+            <Text className="mt-6 text-center text-[15px] text-ink-muted">{t("customer.noEntries")}</Text>
           )
         }
         ListFooterComponent={
@@ -274,7 +304,19 @@ export default function Customer() {
       />
       {c && <SpeakBar about={c.name} token={token} onLanded={refresh} />}
       <Sheet open={sheetOpen} onClose={closeSheet}>
-        {form && c && <EntryForm key={form.n} c={c} first={form.kind} token={token} onDone={() => (refresh(), closeSheet())} />}
+        {form?.kind === "undo" && form.e && (
+          <UndoForm key={form.n} id={form.e.id} detail={`${KIND[form.e.kind].label} · ${inr(form.e.amount ?? 0)}`} token={token} onDone={() => (refresh(), closeSheet())} onKeep={closeSheet} />
+        )}
+        {form && c && (form.kind === "CREDIT_GIVEN" || form.kind === "PAYMENT_RECEIVED") && <EntryForm key={form.n} c={c} first={form.kind} token={token} onDone={() => (refresh(), closeSheet())} />}
+        {form?.kind === "edit" && c && (
+          <CustomerForm
+            key={form.n}
+            c={c}
+            token={token}
+            // Removed: back to the list, which no longer has them.
+            onDone={(left) => (refresh(), closeSheet(), left === null && router.back())}
+          />
+        )}
       </Sheet>
     </View>
   )

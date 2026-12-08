@@ -1,68 +1,67 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import { Redirect } from "expo-router"
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
+import { Redirect, router, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useState } from "react"
 import { FlatList, Pressable, RefreshControl, ScrollView, TextInput, useWindowDimensions, View } from "react-native"
 import Animated, { FadeInDown } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
-import { ErrorNote, errorText } from "@/components/form"
-import { CalendarIcon, CheckIcon, SearchIcon, UndoIcon } from "@/components/icons"
+import { BackIcon, CalendarIcon, ChevronIcon, SearchIcon, UndoIcon } from "@/components/icons"
 import { Rise, RoundButton, Skeleton, tabButtonSize, usePull, useTabBar } from "@/components/screen"
 import { Segmented } from "@/components/segmented"
 import { Sheet } from "@/components/sheet"
 import { Text } from "@/components/text"
-import { get, post, type AnyEntry, type Page } from "@/lib/api"
-import { dayLabel, inr, isoDay, qty } from "@/lib/format"
+import { get, type AnyEntry, type Page } from "@/lib/api"
+import { UndoForm } from "@/components/undo"
+import { KIND, amountOf, sourceOf } from "@/lib/entry"
+import { dayLabel, isoDay, monthLabel } from "@/lib/format"
+import { tr, useI18n } from "@/lib/i18n"
 import { ENTER, STAGGER } from "@/lib/motion"
 import { useSession } from "@/lib/session"
 import tokens from "../../../tokens"
 
 const PAGE = 20
-const KIND: Record<AnyEntry["kind"], { label: string; dot: string }> = {
-  CREDIT_GIVEN: { label: "Credit", dot: tokens["chart-udhaar"] },
-  PAYMENT_RECEIVED: { label: "Payment", dot: tokens["chart-vasooli"] },
-  STOCK_IN: { label: "Stock in", dot: tokens["chart-single"] },
-  STOCK_OUT: { label: "Stock out", dot: tokens["chart-quiet"] },
-  ATTENDANCE: { label: "Attendance", dot: tokens.cyan },
-  STAFF_ADVANCE: { label: "Advance", dot: tokens["heat-3"] },
-  SALARY_PAID: { label: "Salary", dot: tokens["heat-2"] },
-  REVERSAL: { label: "Undo", dot: tokens.hairline },
-}
-const SOURCE: Record<string, string> = { AUDIO: "Spoken", TEXT: "Typed" }
-const UNIT_SHORT: Record<string, string> = { PACKET: "pkt", KG: "kg", LITRE: "L", PIECE: "pc" }
-
 /** The kind chips and the API kinds each asks for (null: every kind), as on the web. */
 const KINDS = [
-  { id: "all", label: "All types", kinds: null },
-  { id: "c", label: "Credit", kinds: "CREDIT_GIVEN" },
-  { id: "p", label: "Payment", kinds: "PAYMENT_RECEIVED" },
-  { id: "s", label: "Stock", kinds: "STOCK_IN,STOCK_OUT" },
-  { id: "st", label: "Staff", kinds: "ATTENDANCE,STAFF_ADVANCE,SALARY_PAID" },
-  { id: "r", label: "Undone", kinds: "REVERSAL" },
+  { id: "all", label: "entries.kind.all", kinds: null },
+  { id: "c", label: "kind.CREDIT_GIVEN", kinds: "CREDIT_GIVEN" },
+  { id: "p", label: "kind.PAYMENT_RECEIVED", kinds: "PAYMENT_RECEIVED" },
+  { id: "s", label: "entries.kind.stock", kinds: "STOCK_IN,STOCK_OUT" },
+  { id: "st", label: "entries.kind.staff", kinds: "ATTENDANCE,STAFF_ADVANCE,SALARY_PAID" },
+  { id: "r", label: "entries.kind.undone", kinds: "REVERSAL" },
 ] as const
 
 type Sort = "-id" | "-amount" | "party__name"
 const SORTS = [
-  { value: "-id", label: "Newest" },
-  { value: "-amount", label: "Amount" },
-  { value: "party__name", label: "Name" },
+  { value: "-id", label: "sort.newest" },
+  { value: "-amount", label: "sort.amount" },
+  { value: "party__name", label: "sort.name" },
 ] as const
 
-type Range = "all" | "today" | "yesterday" | "week"
+/** ISO dates, `from` the older end; null is every date. */
+type Range = { from: string; to: string } | null
 const shift = (days: number) => {
   const d = new Date()
   d.setDate(d.getDate() - days)
   return isoDay(d)
 }
-const RANGES: { value: Range; label: string; from?: () => string; to?: () => string }[] = [
-  { value: "all", label: "All dates" },
-  { value: "today", label: "Today", from: () => shift(0), to: () => shift(0) },
-  { value: "yesterday", label: "Yesterday", from: () => shift(1), to: () => shift(1) },
-  { value: "week", label: "7 days", from: () => shift(6), to: () => shift(0) },
+const PRESETS: { label: string; range: () => Range }[] = [
+  { label: "range.today", range: () => ({ from: shift(0), to: shift(0) }) },
+  { label: "range.yesterday", range: () => ({ from: shift(1), to: shift(1) }) },
+  { label: "range.week", range: () => ({ from: shift(6), to: shift(0) }) },
+  { label: "range.all", range: () => null },
+]
+const same = (a: Range, b: Range) => a?.from === b?.from && a?.to === b?.to
+const rangeLabel = (r: Range) => {
+  if (!r) return tr("range.allDates")
+  const preset = PRESETS.find((p) => same(p.range(), r))
+  return preset ? tr(preset.label) : r.from === r.to ? dayLabel(r.from) : `${dayLabel(r.from)} – ${dayLabel(r.to)}`
+}
+/** The month's days in Monday-first rows (null pads the first week). */
+const monthCells = (y: number, m: number) => [
+  ...Array.from({ length: (new Date(y, m, 1).getDay() + 6) % 7 }, () => null),
+  ...Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, i) => isoDay(new Date(y, m, i + 1))),
 ]
 
-const amountOf = (e: AnyEntry) =>
-  e.kind === "REVERSAL" ? `#${e.reverses}` : e.quantity !== null && e.product_name ? `${qty(e.quantity)} ${UNIT_SHORT[e.product_unit ?? ""] ?? ""}` : e.kind === "ATTENDANCE" ? "Present" : inr(e.amount ?? 0)
 const canUndo = (e: AnyEntry) => e.kind !== "REVERSAL" && !e.is_reversed
 
 type Item = { type: "day"; day: string; at: number } | { type: "row"; e: AnyEntry; first: boolean; last: boolean }
@@ -70,7 +69,8 @@ type Item = { type: "day"; day: string; at: number } | { type: "row"; e: AnyEntr
 /** One entry inside its day's card: the kind's dot, who or what, the kind and source, the amount, and undo. */
 function Row({ e, first, last, onUndo }: { e: AnyEntry; first: boolean; last: boolean; onUndo: () => void }) {
   const undo = e.kind === "REVERSAL"
-  const meta = [KIND[e.kind].label, `#${e.id}`, SOURCE[e.voice_command_input_mode] ?? "By hand", e.is_reversed ? "undone" : undo ? `entry #${e.reverses} undone` : ""]
+  const { t } = useI18n()
+  const meta = [KIND[e.kind].label, `#${e.id}`, sourceOf(e.voice_command_input_mode) ?? t("src.MANUAL"), e.is_reversed ? t("entry.undone") : undo ? t("entry.undid", { id: e.reverses }) : ""]
   return (
     <View className={`bg-surface pl-[18px] pr-2 ${first ? "rounded-t-[32px] pt-1" : ""} ${last ? "rounded-b-[32px] pb-1" : ""}`}>
       <View className={`flex-row items-center gap-3 py-3 ${first ? "" : "border-t border-raised"}`}>
@@ -87,7 +87,7 @@ function Row({ e, first, last, onUndo }: { e: AnyEntry; first: boolean; last: bo
           <Text className={`text-[15px] text-ink ${e.is_reversed ? "line-through" : ""}`}>{amountOf(e)}</Text>
         </View>
         {canUndo(e) ? (
-          <RoundButton size={40} bg={tokens.raised} label={`Undo #${e.id}`} onPress={onUndo}>
+          <RoundButton size={40} bg={tokens.raised} label={t("entry.undoLabel", { id: e.id })} onPress={onUndo}>
             <UndoIcon size={16} color={tokens["ink-muted"]} />
           </RoundButton>
         ) : (
@@ -113,55 +113,102 @@ function RowSkeleton({ first, last }: { first?: boolean; last?: boolean }) {
   )
 }
 
-/** Undo, after a yes: the server writes a reversal, and the entry stays in the list, struck through. */
-function UndoForm({ e, token, onDone, onKeep }: { e: AnyEntry; token: string; onDone: () => void; onKeep: () => void }) {
-  const [error, setError] = useState("")
-  const undo = useMutation({ mutationFn: () => post(`entries/${e.id}/undo/`, {}, token), onSuccess: onDone, onError: (err) => setError(errorText(err)) })
+/** Dates and order, in the sheet: a preset, or two taps on the calendar (start, then end), as on the web. */
+function FilterForm({ range, sort, onRange, onSort }: { range: Range; sort: Sort; onRange: (r: Range, done: boolean) => void; onSort: (s: Sort) => void }) {
+  const { t } = useI18n()
+  const today = isoDay()
+  const [anchor, setAnchor] = useState<string | null>(null)
+  const [month, setMonth] = useState(() => {
+    const [y, m] = (range?.to ?? today).split("-").map(Number)
+    return { y, m: m - 1 }
+  })
+  const now = new Date()
+  const atLatest = month.y === now.getFullYear() && month.m === now.getMonth()
+  const step = (by: number) => setMonth(({ y, m }) => ({ y: new Date(y, m + by, 1).getFullYear(), m: new Date(y, m + by, 1).getMonth() }))
+  const pick = (iso: string) => {
+    if (anchor === null) return (setAnchor(iso), onRange({ from: iso, to: iso }, false))
+    setAnchor(null)
+    onRange(anchor < iso ? { from: anchor, to: iso } : { from: iso, to: anchor }, true)
+  }
   return (
     <View className="gap-5">
       <View className="gap-1">
-        <Text weight="light" className="text-[26px] leading-[32px] text-ink">{`Undo #${e.id}?`}</Text>
-        <Text className="text-sm text-ink-muted">{`${e.party_name || e.product_name || ""} · ${KIND[e.kind].label} · ${amountOf(e)}. An undo entry is written; this one stays in the list, struck through.`}</Text>
-      </View>
-      <ErrorNote text={error} />
-      <Pressable accessibilityRole="button" disabled={undo.isPending} onPress={() => undo.mutate()} className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-lime active:opacity-85 disabled:opacity-60">
-        <UndoIcon size={18} color={tokens.deep} />
-        <Text weight="medium" className="text-base text-deep">
-          {undo.isPending ? "Undoing…" : "Yes, undo"}
+        <Text weight="light" className="text-[26px] leading-[32px] text-ink">
+          {t("entries.filterTitle")}
         </Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" onPress={onKeep} className="h-12 items-center justify-center rounded-full active:opacity-70">
-        <Text className="text-base text-ink-muted">Keep it</Text>
-      </Pressable>
-    </View>
-  )
-}
-
-/** Dates and order, in the sheet. */
-function FilterForm({ range, sort, onRange, onSort }: { range: Range; sort: Sort; onRange: (r: Range) => void; onSort: (s: Sort) => void }) {
-  return (
-    <View className="gap-5">
-      <Text weight="light" className="text-[26px] leading-[32px] text-ink">
-        Dates and order
-      </Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Pick dates" className="gap-1.5">
-        {RANGES.map((r) => (
-          <Pressable
-            key={r.value}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: r.value === range }}
-            onPress={() => onRange(r.value)}
-            className={`h-14 flex-row items-center rounded-full px-5 active:opacity-80 ${r.value === range ? "bg-raised" : "bg-canvas"}`}
-          >
-            <Text className="flex-1 text-base text-ink">{r.label}</Text>
-            {r.value === range && <CheckIcon size={16} />}
-          </Pressable>
-        ))}
+        <Text className="text-sm text-ink-muted">{anchor ? t("range.pickEnd") : t("range.pickStart")}</Text>
+      </View>
+      <View accessibilityRole="radiogroup" accessibilityLabel={t("range.label")} className="flex-row gap-1 rounded-full bg-canvas p-1">
+        {PRESETS.map((p) => {
+          const on = same(p.range(), range)
+          return (
+            <Pressable
+              key={p.label}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              onPress={() => (setAnchor(null), onRange(p.range(), true))}
+              className={`h-10 flex-1 items-center justify-center rounded-full active:opacity-80 ${on ? "bg-lime" : ""}`}
+            >
+              <Text numberOfLines={1} className={`text-[13px] ${on ? "text-black" : "text-ink-muted"}`}>
+                {t(p.label)}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
+      <View>
+        <View className="mb-2 flex-row items-center justify-between">
+          <RoundButton size={36} bg={tokens.raised} label={t("range.prevMonth")} onPress={() => step(-1)}>
+            <BackIcon size={14} />
+          </RoundButton>
+          <Text className="text-[15px] text-ink">{monthLabel(`${month.y}-${String(month.m + 1).padStart(2, "0")}`)}</Text>
+          <View style={{ opacity: atLatest ? 0.3 : 1 }} pointerEvents={atLatest ? "none" : "auto"}>
+            <RoundButton size={36} bg={tokens.raised} label={t("range.nextMonth")} onPress={() => step(1)}>
+              <ChevronIcon size={14} />
+            </RoundButton>
+          </View>
+        </View>
+        <View className="flex-row flex-wrap">
+          {t("weekday.short")
+            .split(",")
+            .map((w) => (
+              <Text key={w} style={{ width: `${100 / 7}%` }} className="pb-1.5 text-center text-[11px] text-ink-muted">
+                {w}
+              </Text>
+            ))}
+          {monthCells(month.y, month.m).map((iso, i) => {
+            if (!iso) return <View key={`pad${i}`} style={{ width: `${100 / 7}%` }} />
+            const future = iso > today
+            const inside = !!range && iso >= range.from && iso <= range.to
+            const edge = !!range && (iso === range.from || iso === range.to)
+            const col = i % 7
+            const span = !!range && range.from !== range.to
+            return (
+              // The range's band runs behind its days, rounded at its ends and at each week's edges.
+              <View
+                key={iso}
+                style={{ width: `${100 / 7}%`, backgroundColor: inside && span ? "rgba(185,255,102,0.15)" : "transparent" }}
+                className={`my-0.5 h-10 items-center justify-center ${iso === range?.from || col === 0 ? "rounded-l-full" : ""} ${iso === range?.to || col === 6 ? "rounded-r-full" : ""}`}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={dayLabel(iso)}
+                  accessibilityState={{ selected: inside, disabled: future }}
+                  disabled={future}
+                  onPress={() => pick(iso)}
+                  className={`size-10 items-center justify-center rounded-full active:opacity-70 ${edge ? "bg-lime" : ""}`}
+                >
+                  <Text className={`text-sm ${edge ? "text-black" : future ? "text-ink-muted opacity-40" : iso === today ? "text-lime" : "text-ink"}`}>{Number(iso.slice(8))}</Text>
+                </Pressable>
+              </View>
+            )
+          })}
+        </View>
       </View>
       <View className="gap-2">
-        <Text className="text-[13px] text-ink-muted">Sort</Text>
+        <Text className="text-[13px] text-ink-muted">{t("sort.label")}</Text>
         <View className="self-start">
-          <Segmented label="Sort" options={SORTS} value={sort} onChange={onSort} />
+          <Segmented label={t("sort.label")} options={SORTS.map((o) => ({ value: o.value, label: t(o.label) }))} value={sort} onChange={onSort} />
         </View>
       </View>
     </View>
@@ -169,30 +216,36 @@ function FilterForm({ range, sort, onRange, onSort }: { range: Range; sort: Sort
 }
 
 export default function Entries() {
+  const { t } = useI18n()
   const insets = useSafeAreaInsets()
   const width = useWindowDimensions().width
   const token = useSession((s) => s.session?.token) ?? ""
   const qc = useQueryClient()
   const [kind, setKind] = useState<(typeof KINDS)[number]["id"]>("all")
   const [sort, setSort] = useState<Sort>("-id")
-  const [range, setRange] = useState<Range>("all")
+  const [range, setRange] = useState<Range>(null)
+  // Home's "Credit given" / "Money received" open this tab on their kind; the param is spent once applied.
+  const { kind: asked } = useLocalSearchParams<{ kind?: string }>()
+  useEffect(() => {
+    if (!asked || !KINDS.some((k) => k.id === asked)) return
+    setKind(asked as (typeof KINDS)[number]["id"])
+    router.setParams({ kind: undefined })
+  }, [asked])
   const [query, setQuery] = useState("")
   const [q, setQ] = useState("")
   useEffect(() => {
-    const t = setTimeout(() => setQ(query.trim()), 300)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setQ(query.trim()), 300)
+    return () => clearTimeout(timer)
   }, [query])
 
   const chip = KINDS.find((k) => k.id === kind)!
-  const dates = RANGES.find((r) => r.value === range)!
   const list = useInfiniteQuery({
-    queryKey: ["entries", "all", kind, q, sort, range],
+    queryKey: ["entries", "all", kind, q, sort, range?.from, range?.to],
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({ ordering: sort, page: String(pageParam), page_size: String(PAGE) })
       if (chip.kinds) params.set("kind", chip.kinds)
       if (q) params.set("q", q)
-      if (dates.from) params.set("date_from", dates.from())
-      if (dates.to) params.set("date_to", dates.to!())
+      if (range) (params.set("date_from", range.from), params.set("date_to", range.to))
       return get<Page<AnyEntry>>(`entries/?${params}`, token)
     },
     initialPageParam: 1,
@@ -225,7 +278,7 @@ export default function Entries() {
     if (starts && day) items.push({ type: "day", day, at: e.id })
     items.push({ type: "row", e, first: starts, last: !next || (sort === "-id" && next.occurred_on !== day) })
   })
-  const filtered = sort !== "-id" || range !== "all"
+  const filtered = sort !== "-id" || range !== null
 
   return (
     <View className="flex-1 bg-canvas">
@@ -234,16 +287,18 @@ export default function Entries() {
           <View className="flex-row items-end justify-between gap-3 pt-1">
             <View className="shrink">
               <Text weight="light" className="text-[34px] leading-[39px] tracking-[-0.34px] text-ink">
-                Entries
+                {t("screen.entries.title")}
               </Text>
               {count !== undefined ? (
-                <Text numberOfLines={1} className="mt-1 text-[17px] text-ink-muted">{`${chip.label} · ${dates.label} · ${count}`}</Text>
+                <Text numberOfLines={1} className="mt-1 text-[17px] text-ink-muted">
+                  {t("entries.sub", { kind: t(chip.label), range: rangeLabel(range), count })}
+                </Text>
               ) : (
                 <Skeleton width={170} height={14} style={{ marginTop: 9, marginBottom: 5 }} />
               )}
             </View>
             <View>
-              <RoundButton size={48} bg={tokens.surface} label="Dates and order" onPress={() => open({ mode: "filter" })}>
+              <RoundButton size={48} bg={tokens.surface} label={t("entries.filterTitle")} onPress={() => open({ mode: "filter" })}>
                 <CalendarIcon size={18} />
               </RoundButton>
               {filtered && <View pointerEvents="none" className="absolute right-0.5 top-0.5 size-3 rounded-full border-2 border-canvas bg-lime" />}
@@ -254,10 +309,10 @@ export default function Entries() {
           <View className="h-[52px] flex-row items-center gap-2.5 rounded-full bg-surface px-5">
             <SearchIcon size={18} color={tokens["ink-muted"]} />
             <TextInput
-              accessibilityLabel="Search entries"
+              accessibilityLabel={t("entries.searchLabel")}
               value={query}
               onChangeText={setQuery}
-              placeholder="Search name or #"
+              placeholder={t("entries.search")}
               placeholderTextColor={tokens["ink-muted"]}
               autoCorrect={false}
               returnKeyType="search"
@@ -266,7 +321,7 @@ export default function Entries() {
           </View>
         </Rise>
         <Rise i={2}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="Filter by type" style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={t("entries.kindLabel")} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
             {KINDS.map((k) => {
               const on = k.id === kind
               return (
@@ -277,7 +332,7 @@ export default function Entries() {
                   onPress={() => setKind(k.id)}
                   className={`h-10 justify-center rounded-full border px-[18px] active:opacity-80 ${on ? "border-lime bg-lime" : "border-raised"}`}
                 >
-                  <Text className={`text-sm ${on ? "text-black" : "text-ink"}`}>{k.label}</Text>
+                  <Text className={`text-sm ${on ? "text-black" : "text-ink"}`}>{t(k.label)}</Text>
                 </Pressable>
               )
             })}
@@ -311,10 +366,10 @@ export default function Entries() {
             </View>
           ) : list.isError ? (
             <Pressable onPress={() => list.refetch()} className="rounded-[20px] bg-danger-soft/15 px-5 py-3">
-              <Text className="text-sm text-red-ink">Couldn&apos;t load. Tap to retry.</Text>
+              <Text className="text-sm text-red-ink">{t("error.loadRetry")}</Text>
             </Pressable>
           ) : (
-            <Text className="py-6 text-center text-[15px] text-ink-muted">No entries found.</Text>
+            <Text className="py-6 text-center text-[15px] text-ink-muted">{t("entries.none")}</Text>
           )
         }
         ListFooterComponent={
@@ -336,14 +391,15 @@ export default function Entries() {
         {form?.mode === "undo" && (
           <UndoForm
             key={form.n}
-            e={form.e}
+            id={form.e.id}
+            detail={[form.e.party_name || form.e.product_name, KIND[form.e.kind].label, amountOf(form.e)].filter(Boolean).join(" · ")}
             token={token}
             onKeep={closeSheet}
             // An undo can change any screen's figures: refetch whatever is showing.
             onDone={() => (qc.invalidateQueries(), closeSheet())}
           />
         )}
-        {form?.mode === "filter" && <FilterForm key={form.n} range={range} sort={sort} onRange={(r) => (setRange(r), closeSheet())} onSort={setSort} />}
+        {form?.mode === "filter" && <FilterForm key={form.n} range={range} sort={sort} onRange={(r, done) => (setRange(r), done && closeSheet())} onSort={setSort} />}
       </Sheet>
     </View>
   )

@@ -8,22 +8,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { BackIcon, ChevronIcon, PencilIcon } from "@/components/icons"
 import { Dot, Rise, RoundButton, Skeleton, usePull } from "@/components/screen"
 import { Sheet } from "@/components/sheet"
-import { ADVANCE, DayDot, DayPicker, Face, MARK_LABEL, PRESENT, SALARY, StaffForm, dueLabel, editFrom, refreshStaff, useSetDay, type DayMark } from "@/components/staff"
+import { ADVANCE, DayDot, DayMenu, Face, MARK_LABEL, PRESENT, SALARY, StaffForm, dueLabel, editFrom, refreshStaff, useSetDay, type DayMark } from "@/components/staff"
 import { Text } from "@/components/text"
 import { get, type Page, type Staff, type StaffEntry, type StaffMonth } from "@/lib/api"
 import { dayLabel, inr, isoDay, monthLabel } from "@/lib/format"
 import { ENTER, STAGGER } from "@/lib/motion"
+import { sourceOf } from "@/lib/entry"
+import { tr, useI18n } from "@/lib/i18n"
 import { useSession } from "@/lib/session"
 import tokens from "../../../tokens"
 
 type Mark = DayMark | "none" | "future"
-const KIND: Record<StaffEntry["kind"], { label: string; dot: string }> = {
-  STAFF_ADVANCE: { label: "Advance", dot: ADVANCE },
-  SALARY_PAID: { label: "Salary", dot: SALARY },
-  REVERSAL: { label: "Undo", dot: tokens.hairline },
-}
-const SOURCE: Record<string, string> = { AUDIO: "Spoken", TEXT: "Typed" }
-const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+const DOT: Record<StaffEntry["kind"], string> = { STAFF_ADVANCE: ADVANCE, SALARY_PAID: SALARY, REVERSAL: tokens.hairline }
 const CELL = 30
 
 function Tile({ value, label, paper }: { value?: string; label?: string; paper?: boolean }) {
@@ -50,26 +46,32 @@ function Tile({ value, label, paper }: { value?: string; label?: string; paper?:
 
 /** One calendar day: its number on the mark's colour, a lime ring on today. Days from the 1st of last month up to
  *  today can be changed. */
-function Day({ day, iso, mark, today, onPress }: { day: number; iso: string; mark: Mark; today: boolean; onPress?: () => void }) {
+function Day({ day, iso, mark, today, onPick }: { day: number; iso: string; mark: Mark; today: boolean; onPick?: (mark: DayMark) => void }) {
   const fill = mark === "present" || mark === "half" || mark === "absent"
   const label = `${dayLabel(iso)}, ${mark === "future" ? "" : MARK_LABEL[mark]}`
+  const style = { width: CELL + 6, height: CELL + 6, borderColor: today ? tokens.lime : "transparent" }
+  const className = "items-center justify-center rounded-full border active:opacity-70"
+  const face = (
+    <>
+      {fill ? (
+        <DayDot mark={mark} ground={tokens.raised} style={{ width: CELL, height: CELL, position: "absolute" }} />
+      ) : (
+        <View style={{ width: CELL, height: CELL, position: "absolute" }} className={`rounded-full ${mark === "none" ? "border border-dashed border-hairline" : ""}`} />
+      )}
+      <Text className={`text-[13px] ${mark === "present" || mark === "half" ? "text-black" : mark === "absent" ? "text-ink" : "text-ink-muted"} ${mark === "future" ? "opacity-40" : ""}`}>{day}</Text>
+    </>
+  )
   return (
     <View style={{ width: `${100 / 7}%` }} className="items-center py-1">
-      <Pressable
-        accessibilityRole={onPress ? "button" : "text"}
-        accessibilityLabel={onPress ? `${label}. Change.` : label}
-        disabled={!onPress}
-        onPress={onPress}
-        style={{ width: CELL + 6, height: CELL + 6, borderColor: today ? tokens.lime : "transparent" }}
-        className="items-center justify-center rounded-full border active:opacity-70"
-      >
-        {fill ? (
-          <DayDot mark={mark} ground={tokens.raised} style={{ width: CELL, height: CELL, position: "absolute" }} />
-        ) : (
-          <View style={{ width: CELL, height: CELL, position: "absolute" }} className={`rounded-full ${mark === "none" ? "border border-dashed border-hairline" : ""}`} />
-        )}
-        <Text className={`text-[13px] ${mark === "present" || mark === "half" ? "text-black" : mark === "absent" ? "text-ink" : "text-ink-muted"} ${mark === "future" ? "opacity-40" : ""}`}>{day}</Text>
-      </Pressable>
+      {onPick ? (
+        <DayMenu on={iso} current={mark as DayMark} onPick={onPick} label={label} style={style} className={className}>
+          {face}
+        </DayMenu>
+      ) : (
+        <View accessibilityLabel={label} style={style} className={className}>
+          {face}
+        </View>
+      )}
     </View>
   )
 }
@@ -85,6 +87,7 @@ function Legend({ children, label }: { children: React.ReactNode; label: string 
 
 /** A staff member's full account for one month: the figures, the attendance calendar, and the advances and salary. */
 export default function StaffAccount() {
+  useI18n() // re-render when the language changes; `t` here is the month's figures
   const insets = useSafeAreaInsets()
   const token = useSession((s) => s.session?.token) ?? ""
   const qc = useQueryClient()
@@ -115,7 +118,7 @@ export default function StaffAccount() {
   const pull = usePull(() => Promise.all([person.refetch(), data.refetch(), moves.refetch()]))
   const setDay = useSetDay(token)
 
-  type Form = { mode: "day"; on: string; current: DayMark } | { mode: "edit" }
+  type Form = { mode: "edit" }
   const [form, setForm] = useState<(Form & { n: number }) | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const closeSheet = useCallback(() => setSheetOpen(false), [])
@@ -148,11 +151,11 @@ export default function StaffAccount() {
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: insets.bottom + 24, paddingHorizontal: 16, gap: 16 }} refreshControl={<RefreshControl {...pull} />}>
         <Rise i={0}>
           <View className="flex-row items-center justify-between">
-            <RoundButton size={52} bg={tokens.surface} label="All staff" onPress={() => router.back()}>
+            <RoundButton size={52} bg={tokens.surface} label={tr("staff.back")} onPress={() => router.back()}>
               <BackIcon size={20} />
             </RoundButton>
             {s && (
-              <RoundButton size={52} bg={tokens.surface} label={`Edit ${s.name}`} onPress={() => open({ mode: "edit" })}>
+              <RoundButton size={52} bg={tokens.surface} label={tr("form.edit", { name: s.name })} onPress={() => open({ mode: "edit" })}>
                 <PencilIcon size={18} />
               </RoundButton>
             )}
@@ -168,7 +171,7 @@ export default function StaffAccount() {
                   <Text weight="light" numberOfLines={1} className="text-[28px] leading-[34px] text-ink">
                     {s.name}
                   </Text>
-                  <Text className="text-sm text-ink-muted">{`Salary ${inr(s.monthly_salary ?? 0)} / month`}</Text>
+                  <Text className="text-sm text-ink-muted">{tr("staff.salaryLine", { salary: inr(s.monthly_salary ?? 0) })}</Text>
                 </>
               ) : (
                 <>
@@ -181,14 +184,14 @@ export default function StaffAccount() {
         </Rise>
 
         <Rise i={2}>
-          <View accessibilityLabel="Pick month" className="h-[52px] flex-row items-center justify-between rounded-full bg-surface p-1.5">
-            <MonthButton label="Previous month" disabled={month <= since.slice(0, 7)} onPress={() => step(-1)}>
+          <View accessibilityLabel={tr("staff.pickMonth")} className="h-[52px] flex-row items-center justify-between rounded-full bg-surface p-1.5">
+            <MonthButton label={tr("range.prevMonth")} disabled={month <= since.slice(0, 7)} onPress={() => step(-1)}>
               <BackIcon size={16} color="#000" />
             </MonthButton>
             <Text accessibilityLiveRegion="polite" className="text-base text-ink">
               {monthLabel(month)}
             </Text>
-            <MonthButton label="Next month" disabled={month >= today.slice(0, 7)} onPress={() => step(1)}>
+            <MonthButton label={tr("range.nextMonth")} disabled={month >= today.slice(0, 7)} onPress={() => step(1)}>
               <ChevronIcon size={16} color="#000" />
             </MonthButton>
           </View>
@@ -197,11 +200,11 @@ export default function StaffAccount() {
         <Rise i={3}>
           <View className="gap-2.5">
             <View className="flex-row gap-2.5">
-              <Tile value={t && `${t.days_present} days`} label={recorded ? `attendance · ${recorded} days recorded` : "attendance · no record"} />
-              <Tile value={t && inr(t.advances)} label="advance this month" />
+              <Tile value={t && tr("staff.days", { count: t.days_present })} label={recorded ? tr("staff.recorded", { count: recorded }) : tr("staff.noRecord")} />
+              <Tile value={t && inr(t.advances)} label={tr("staff.advanceMonth")} />
             </View>
             <View className="flex-row gap-2.5">
-              <Tile value={t && inr(t.earned)} label="earned so far" />
+              <Tile value={t && inr(t.earned)} label={tr("staff.earned")} />
               <Tile value={t && inr(t.due)} label={dueLabel(t?.due ?? 0)} paper />
             </View>
           </View>
@@ -210,19 +213,21 @@ export default function StaffAccount() {
         <Rise i={4}>
           <View className="gap-3 rounded-[28px] bg-surface p-4">
             <View className="flex-row items-baseline justify-between px-1">
-              <Text className="text-base text-ink">Attendance</Text>
-              {t ? <Text className="text-sm text-ink-muted">{`${t.days_present} / ${recorded} days`}</Text> : <Skeleton width={70} height={12} />}
+              <Text className="text-base text-ink">{tr("staff.attendance")}</Text>
+              {t ? <Text className="text-sm text-ink-muted">{tr("staff.presentOf", { present: t.days_present, count: recorded })}</Text> : <Skeleton width={70} height={12} />}
             </View>
             <View className="flex-row flex-wrap">
-              {WEEKDAYS.map((w) => (
-                <Text key={w} style={{ width: `${100 / 7}%` }} className="pb-1 text-center text-[11px] text-ink-muted">
-                  {w}
-                </Text>
-              ))}
+              {tr("weekday.short")
+                .split(",")
+                .map((w) => (
+                  <Text key={w} style={{ width: `${100 / 7}%` }} className="pb-1 text-center text-[11px] text-ink-muted">
+                    {w}
+                  </Text>
+                ))}
               {lead > 0 && <View style={{ width: `${(100 / 7) * lead}%` }} />}
               {days.map((d) =>
                 t ? (
-                  <Day key={d.iso} {...d} today={d.iso === today} onPress={s && d.iso >= from && d.mark !== "future" ? () => open({ mode: "day", on: d.iso, current: d.mark as DayMark }) : undefined} />
+                  <Day key={d.iso} {...d} today={d.iso === today} onPick={s && d.iso >= from && d.mark !== "future" ? (mark) => setDay(s, d.iso, mark) : undefined} />
                 ) : (
                   <View key={d.iso} style={{ width: `${100 / 7}%` }} className="items-center py-1">
                     <Skeleton width={CELL} height={CELL} />
@@ -231,16 +236,16 @@ export default function StaffAccount() {
               )}
             </View>
             <View className="flex-row flex-wrap gap-4 px-1">
-              <Legend label="Present">
+              <Legend label={MARK_LABEL.present}>
                 <Dot color={PRESENT} />
               </Legend>
-              <Legend label="Half day">
+              <Legend label={MARK_LABEL.half}>
                 <DayDot mark="half" ground={tokens.raised} style={{ width: 8, height: 8 }} />
               </Legend>
-              <Legend label="Absent">
+              <Legend label={MARK_LABEL.absent}>
                 <Dot color={tokens.raised} />
               </Legend>
-              <Legend label="No record">
+              <Legend label={MARK_LABEL.none}>
                 <View className="size-2 rounded-full border border-dashed border-ink-muted" />
               </Legend>
             </View>
@@ -249,7 +254,7 @@ export default function StaffAccount() {
 
         <Rise i={5}>
           <View className="gap-1.5">
-            <Text className="mb-1.5 text-sm text-ink-muted">This month&apos;s account</Text>
+            <Text className="mb-1.5 text-sm text-ink-muted">{tr("staff.monthAccount")}</Text>
             {moves.isPending ? (
               [0, 1].map((i) => (
                 <View key={i} className="gap-2 rounded-[18px] bg-surface px-4 py-3.5">
@@ -258,11 +263,11 @@ export default function StaffAccount() {
                 </View>
               ))
             ) : rows.length === 0 ? (
-              <Text className="rounded-[18px] bg-surface px-4 py-5 text-sm text-ink-muted">No advance or salary this month.</Text>
+              <Text className="rounded-[18px] bg-surface px-4 py-5 text-sm text-ink-muted">{tr("staff.monthNone")}</Text>
             ) : (
               rows.map((e, i) => {
                 const undo = e.kind === "REVERSAL"
-                const meta = [`#${e.id}`, dayLabel(e.occurred_on), SOURCE[e.voice_command_input_mode] ?? "By hand", e.is_reversed ? "undone" : undo ? `entry #${e.reverses} undone` : ""]
+                const meta = [`#${e.id}`, dayLabel(e.occurred_on), sourceOf(e.voice_command_input_mode) ?? tr("src.MANUAL"), e.is_reversed ? tr("entry.undone") : undo ? tr("entry.undid", { id: e.reverses }) : ""]
                 return (
                   <Animated.View
                     key={e.id}
@@ -273,9 +278,9 @@ export default function StaffAccount() {
                     <View className={`flex-row items-center gap-3 rounded-[18px] bg-surface px-4 py-3 ${e.is_reversed || undo ? "opacity-50" : ""}`}>
                       <View className="flex-1 gap-px">
                         <View className="flex-row items-center gap-1.5">
-                          <View className="size-[7px] rounded-full" style={{ backgroundColor: KIND[e.kind].dot }} />
+                          <View className="size-[7px] rounded-full" style={{ backgroundColor: DOT[e.kind] }} />
                           <Text weight="medium" className="text-sm text-ink">
-                            {KIND[e.kind].label}
+                            {tr(`kind.${e.kind}`)}
                           </Text>
                         </View>
                         <Text numberOfLines={1} className="text-xs text-ink-muted">
@@ -295,7 +300,6 @@ export default function StaffAccount() {
       </ScrollView>
 
       <Sheet open={sheetOpen} onClose={closeSheet}>
-        {form?.mode === "day" && s && <DayPicker key={form.n} name={s.name} on={form.on} current={form.current} onPick={(mark) => (setDay(s, form.on, mark), closeSheet())} />}
         {form?.mode === "edit" && s && (
           <StaffForm
             key={form.n}

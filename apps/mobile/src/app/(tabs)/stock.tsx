@@ -13,6 +13,7 @@ import { Sheet } from "@/components/sheet"
 import { Text } from "@/components/text"
 import { ApiError, del, get, post, put, type Page, type Product, type Unit } from "@/lib/api"
 import { qty } from "@/lib/format"
+import { useI18n, type T } from "@/lib/i18n"
 import { useLiftOnFocus } from "@/lib/keyboard"
 import { ENTER, STAGGER } from "@/lib/motion"
 import { useSession } from "@/lib/session"
@@ -20,23 +21,12 @@ import tokens from "../../../tokens"
 
 const PAGE = 20
 const MAX = 100_000
-// The API's en-IN catalog: unit.* and unit.*.short.
-const UNIT: Record<Unit, { name: string; short: string }> = {
-  PACKET: { name: "packet", short: "pkt" },
-  KG: { name: "kilo", short: "kg" },
-  LITRE: { name: "litre", short: "L" },
-  PIECE: { name: "piece", short: "pc" },
-}
+const UNIT_KEYS: Unit[] = ["PACKET", "KG", "LITRE", "PIECE"]
+const short = (t: T, u: Unit) => t(`unit.${u}.short`)
 const LOW_TINT = "rgba(239,73,73,0.18)" // red at 18%, the design's "low" pill
 const TICK = "rgba(255,255,255,0.6)"
 
-const UNITS = (Object.keys(UNIT) as Unit[]).map((u) => ({ value: u, label: UNIT[u].name[0].toUpperCase() + UNIT[u].name.slice(1) }))
-
 type Move = "STOCK_IN" | "STOCK_OUT"
-const MOVES = [
-  { value: "STOCK_IN", label: "Stock in" },
-  { value: "STOCK_OUT", label: "Stock out" },
-] as const
 
 // Quantities to three decimals, so 2.3 − 0.1 reads 2.2.
 const round3 = (n: number) => Math.round(n * 1000) / 1000
@@ -45,24 +35,25 @@ const fill = (p: Product) => Math.min(100, (p.stock_level / Math.max(1, p.low_st
 
 /** A low item in the strip at the top: the red tag, what's left, and the name. */
 function LowCard({ p, onPress }: { p: Product; onPress: () => void }) {
+  const { t } = useI18n()
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${p.name}, ${qty(p.stock_level)} ${UNIT[p.unit].short} left, low. Write stock.`}
+      accessibilityLabel={`${p.name}, ${t("stock.meter", { level: `${qty(p.stock_level)} ${short(t, p.unit)}`, threshold: qty(p.low_stock_threshold) })}, ${t("stock.low")}`}
       onPress={onPress}
       className="w-[156px] gap-3.5 rounded-[32px] bg-surface px-[18px] pb-5 pt-[18px] active:opacity-90"
     >
       <View className="flex-row items-center gap-1.5 self-start rounded-full px-2.5 py-[5px]" style={{ backgroundColor: LOW_TINT }}>
         <WarningIcon size={12} color={tokens["red-ink"]} />
         <Text weight="medium" className="text-xs text-red-ink">
-          Low
+          {t("stock.low")}
         </Text>
       </View>
       <View className="gap-0.5">
         <Text weight="light" numberOfLines={1} adjustsFontSizeToFit className="text-[36px] leading-[40px] text-ink">
           {qty(p.stock_level)}
         </Text>
-        <Text numberOfLines={1} className="text-[13px] text-ink-muted">{`${UNIT[p.unit].name} · limit ${qty(p.low_stock_threshold)}`}</Text>
+        <Text numberOfLines={1} className="text-[13px] text-ink-muted">{`${t(`unit.${p.unit}`)} · ${t("stock.threshold", { value: qty(p.low_stock_threshold) })}`}</Text>
       </View>
       <Text numberOfLines={2} className="text-[15px] leading-[19px] text-ink">
         {p.name}
@@ -86,10 +77,11 @@ function LowSkeleton() {
 
 /** One item in the list: name and what's left over the limit, and a bar whose tick marks the limit. */
 function ItemRow({ p, onPress }: { p: Product; onPress: () => void }) {
+  const { t } = useI18n()
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${p.name}, ${qty(p.stock_level)} ${UNIT[p.unit].short} left, limit ${qty(p.low_stock_threshold)}${p.is_low ? ", low" : ""}. Write stock.`}
+      accessibilityLabel={`${p.name}, ${t("stock.meter", { level: `${qty(p.stock_level)} ${short(t, p.unit)}`, threshold: qty(p.low_stock_threshold) })}${p.is_low ? `, ${t("stock.low")}` : ""}`}
       onPress={onPress}
       className="gap-2 py-[9px] active:opacity-80"
     >
@@ -99,7 +91,7 @@ function ItemRow({ p, onPress }: { p: Product; onPress: () => void }) {
         </Text>
         <Text className={`text-[15px] ${p.is_low ? "text-red-ink" : "text-ink"}`}>
           {qty(p.stock_level)}
-          <Text className="text-xs text-ink-muted">{` / ${qty(p.low_stock_threshold)} ${UNIT[p.unit].short}`}</Text>
+          <Text className="text-xs text-ink-muted">{` / ${qty(p.low_stock_threshold)} ${short(t, p.unit)}`}</Text>
         </Text>
       </View>
       <View className="h-3 rounded-full bg-raised">
@@ -124,6 +116,7 @@ function RowSkeleton() {
 
 /** Stock in or out for one item, in the sheet: how much, and what's left after. */
 function MoveForm({ p, first, token, onDone, onEdit }: { p: Product; first: Move; token: string; onDone: () => void; onEdit: () => void }) {
+  const { t } = useI18n()
   const lift = useLiftOnFocus()
   const [kind, setKind] = useState<Move>(first)
   const [amount, setAmount] = useState("")
@@ -131,7 +124,7 @@ function MoveForm({ p, first, token, onDone, onEdit }: { p: Product; first: Move
   const val = Number(amount) || 0
   const out = kind === "STOCK_OUT"
   const over = out && val > p.stock_level
-  const unit = UNIT[p.unit].short
+  const unit = short(t, p.unit)
 
   const save = useMutation({
     mutationFn: () => post("entries/", { kind, product: p.id, quantity: val }, token),
@@ -139,8 +132,8 @@ function MoveForm({ p, first, token, onDone, onEdit }: { p: Product; first: Move
     onError: (e) => setError(errorText(e)),
   })
   const submit = () => {
-    if (val <= 0) return setError("Enter a quantity.")
-    if (val > MAX) return setError(`Enter at most ${MAX.toLocaleString("en-IN")}.`)
+    if (val <= 0) return setError(t("form.enterQuantity"))
+    if (val > MAX) return setError(t("form.max", { max: MAX.toLocaleString("en-IN") }))
     if (over) return
     setError("")
     save.mutate()
@@ -154,19 +147,19 @@ function MoveForm({ p, first, token, onDone, onEdit }: { p: Product; first: Move
           <Text weight="light" numberOfLines={2} className="text-[26px] leading-[32px] text-ink">
             {p.name}
           </Text>
-          <Text className="text-sm text-ink-muted">{`${qty(p.stock_level)} ${unit} left, limit ${qty(p.low_stock_threshold)}`}</Text>
+          <Text className="text-sm text-ink-muted">{t("stock.meter", { level: `${qty(p.stock_level)} ${unit}`, threshold: qty(p.low_stock_threshold) })}</Text>
         </View>
-        <RoundButton size={44} bg={tokens.raised} label={`Edit ${p.name}`} onPress={onEdit}>
+        <RoundButton size={44} bg={tokens.raised} label={t("stock.edit", { name: p.name })} onPress={onEdit}>
           <PencilIcon size={16} />
         </RoundButton>
       </View>
       <View className="self-start">
-        <Segmented label="Stock in or out" options={MOVES} value={kind} onChange={(k) => (setKind(k), setError(""))} />
+        <Segmented label={t("stock.moveLabel")} options={(["STOCK_IN", "STOCK_OUT"] as const).map((k) => ({ value: k, label: t(`kind.${k}`) }))} value={kind} onChange={(k) => (setKind(k), setError(""))} />
       </View>
 
       <View className={`h-16 flex-row items-center gap-2 rounded-full border-2 bg-raised px-[22px] ${over ? "border-red-ink" : "border-transparent"}`}>
         <TextInput
-          accessibilityLabel="Quantity"
+          accessibilityLabel={t("col.quantity")}
           value={amount}
           // Up to six digits and three decimals, as the API keeps them.
           onChangeText={(v) => (setAmount(v.replace(/[^\d.]/g, "").match(/^\d{0,6}(\.\d{0,3})?/)?.[0] ?? ""), setError(""))}
@@ -182,16 +175,16 @@ function MoveForm({ p, first, token, onDone, onEdit }: { p: Product; first: Move
 
       <View accessibilityLiveRegion="polite" className="flex-row items-center justify-between rounded-[20px] bg-canvas px-5 py-4">
         {over ? (
-          <Text className="text-sm text-red-ink">There isn&apos;t that much stock.</Text>
+          <Text className="text-sm text-red-ink">{t("error.NEGATIVE_STOCK")}</Text>
         ) : (
           <>
-            <Text className="text-sm text-ink-muted">Stock after this</Text>
+            <Text className="text-sm text-ink-muted">{t("stock.after")}</Text>
             <Text className="text-[17px] text-ink">{`${qty(round3(p.stock_level + (out ? -val : val)))} ${unit}`}</Text>
           </>
         )}
       </View>
       <ErrorNote text={error} />
-      <PrimaryButton label={out ? "Stock out" : "Stock in"} busyLabel="Saving…" busy={save.isPending} onPress={submit} />
+      <PrimaryButton label={t(`kind.${kind}`)} busyLabel={t("form.saving")} busy={save.isPending} onPress={submit} />
     </View>
   )
 }
@@ -202,6 +195,7 @@ const decimal = (v: string) => v.replace(/[^\d.]/g, "").match(/^\d{0,6}(\.\d{0,3
 /** A new item (name, unit, what's there now, low-stock limit), or an existing one's unit and limit, or its removal.
  *  Stock itself changes only through entries, so an opening amount is written as a stock-in. */
 function ItemForm({ item, token, onDone }: { item: Product | null; token: string; onDone: () => void }) {
+  const { t } = useI18n()
   const [name, setName] = useState("")
   const [unit, setUnit] = useState<Unit>(item?.unit ?? "PACKET")
   const [opening, setOpening] = useState("0")
@@ -218,13 +212,13 @@ function ItemForm({ item, token, onDone }: { item: Product | null; token: string
       if (Number(opening) > 0) await post("entries/", { kind: "STOCK_IN", product: made.id, quantity: Number(opening) }, token)
     },
     onSuccess: onDone,
-    onError: (e) => setError(e instanceof ApiError && e.details.name ? `"${name.trim()}" is already in the list.` : errorText(e)),
+    onError: (e) => setError(e instanceof ApiError && e.details.name ? t("error.duplicateName", { name: name.trim() }) : errorText(e)),
   })
   const remove = useMutation({ mutationFn: () => del(`products/${item!.id}/`, token), onSuccess: onDone, onError: (e) => setError(errorText(e)) })
 
   const submit = () => {
-    if (!item && !name.trim()) return setError("Write a name.")
-    if (Number(limit) > MAX || Number(opening) > MAX) return setError(`Enter at most ${MAX.toLocaleString("en-IN")}.`)
+    if (!item && !name.trim()) return setError(t("form.nameMissing"))
+    if (Number(limit) > MAX || Number(opening) > MAX) return setError(t("form.max", { max: MAX.toLocaleString("en-IN") }))
     setError("")
     save.mutate()
   }
@@ -233,8 +227,10 @@ function ItemForm({ item, token, onDone }: { item: Product | null; token: string
     return (
       <View className="gap-5">
         <View className="gap-1">
-          <Text weight="light" className="text-[26px] leading-[32px] text-ink">{`Remove ${item.name}?`}</Text>
-          <Text className="text-sm text-ink-muted">It&apos;ll be removed from the list. Its old stock record stays in Entries, nothing is erased.</Text>
+          <Text weight="light" className="text-[26px] leading-[32px] text-ink">
+            {t("stock.deleteTitle", { name: item.name })}
+          </Text>
+          <Text className="text-sm text-ink-muted">{t("stock.deleteBody")}</Text>
         </View>
         <ErrorNote text={error} />
         <Pressable
@@ -245,11 +241,11 @@ function ItemForm({ item, token, onDone }: { item: Product | null; token: string
         >
           <TrashIcon size={18} color={tokens.deep} />
           <Text weight="medium" className="text-base text-deep">
-            {remove.isPending ? "Removing…" : "Yes, remove"}
+            {remove.isPending ? t("form.removing") : t("form.confirmDelete")}
           </Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => (setRemoving(false), setError(""))} className="h-12 items-center justify-center rounded-full active:opacity-70">
-          <Text className="text-base text-ink-muted">Keep it</Text>
+          <Text className="text-base text-ink-muted">{t("form.keepIt")}</Text>
         </Pressable>
       </View>
     )
@@ -258,35 +254,37 @@ function ItemForm({ item, token, onDone }: { item: Product | null; token: string
     <View className="gap-5">
       <View className="gap-1">
         <Text weight="light" numberOfLines={2} className="text-[26px] leading-[32px] text-ink">
-          {item ? item.name : "New item"}
+          {item ? item.name : t("stock.new")}
         </Text>
-        {item && <Text className="text-sm text-ink-muted">Change the unit and low-stock limit. Stock changes only through entries.</Text>}
+        <Text className="text-sm text-ink-muted">{item ? t("stock.editBody") : t("stock.newBody")}</Text>
       </View>
-      {!item && <Input accessibilityLabel="Name" placeholder="Like Surf Excel 1kg" value={name} onChangeText={(v) => (setName(v), setError(""))} maxLength={40} autoFocus invalid={!!error && !name.trim()} />}
+      {!item && (
+        <Input accessibilityLabel={t("form.name")} placeholder={t("stock.namePlaceholder")} value={name} onChangeText={(v) => (setName(v), setError(""))} maxLength={40} autoFocus invalid={!!error && !name.trim()} />
+      )}
       <View className="gap-2">
-        <Text className="text-[13px] text-ink-muted">Unit</Text>
+        <Text className="text-[13px] text-ink-muted">{t("stock.unit")}</Text>
         <View className="self-start">
-          <Segmented label="Unit" options={UNITS} value={unit} onChange={setUnit} />
+          <Segmented label={t("stock.unit")} options={UNIT_KEYS.map((u) => ({ value: u, label: t(`unit.${u}`) }))} value={unit} onChange={setUnit} />
         </View>
       </View>
       <View className="flex-row gap-2.5">
         {!item && (
           <View className="flex-1 gap-2">
-            <Text className="text-[13px] text-ink-muted">How much now</Text>
-            <Input accessibilityLabel="How much now" value={opening} onChangeText={(v) => setOpening(decimal(v))} keyboardType="decimal-pad" selectTextOnFocus />
+            <Text className="text-[13px] text-ink-muted">{t("stock.opening")}</Text>
+            <Input accessibilityLabel={t("stock.opening")} value={opening} onChangeText={(v) => setOpening(decimal(v))} keyboardType="decimal-pad" selectTextOnFocus />
           </View>
         )}
         <View className="flex-1 gap-2">
-          <Text className="text-[13px] text-ink-muted">Low-stock limit</Text>
-          <Input accessibilityLabel="Low-stock limit" value={limit} onChangeText={(v) => setLimit(decimal(v))} keyboardType="decimal-pad" selectTextOnFocus autoFocus={!!item} />
+          <Text className="text-[13px] text-ink-muted">{t("stock.thresholdLabel")}</Text>
+          <Input accessibilityLabel={t("stock.thresholdLabel")} value={limit} onChangeText={(v) => setLimit(decimal(v))} keyboardType="decimal-pad" selectTextOnFocus autoFocus={!!item} />
         </View>
       </View>
       <ErrorNote text={error} />
-      <PrimaryButton label={item ? "Save" : "Add"} busyLabel="Saving…" busy={save.isPending} onPress={submit} />
+      <PrimaryButton label={item ? t("form.save") : t("form.add")} busyLabel={t("form.saving")} busy={save.isPending} onPress={submit} />
       {item && (
         <Pressable accessibilityRole="button" onPress={() => (setRemoving(true), setError(""))} className="h-12 flex-row items-center justify-center gap-2 rounded-full active:opacity-70">
           <TrashIcon size={16} color={tokens["red-ink"]} />
-          <Text className="text-base text-red-ink">Remove item</Text>
+          <Text className="text-base text-red-ink">{t("stock.remove")}</Text>
         </Pressable>
       )}
     </View>
@@ -294,6 +292,7 @@ function ItemForm({ item, token, onDone }: { item: Product | null; token: string
 }
 
 export default function Stock() {
+  const { t } = useI18n()
   const insets = useSafeAreaInsets()
   const width = useWindowDimensions().width
   const token = useSession((s) => s.session?.token) ?? ""
@@ -302,8 +301,8 @@ export default function Stock() {
   const [query, setQuery] = useState("")
   const [q, setQ] = useState("")
   useEffect(() => {
-    const t = setTimeout(() => setQ(query.trim()), 300)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setQ(query.trim()), 300)
+    return () => clearTimeout(timer)
   }, [query])
 
   const low = useQuery({
@@ -357,10 +356,10 @@ export default function Stock() {
           <View className="flex-row items-end justify-between gap-3 pt-1">
             <View className="shrink">
               <Text weight="light" className="text-[34px] leading-[39px] tracking-[-0.34px] text-ink">
-                Stock
+                {t("screen.stock.title")}
               </Text>
               {total.data && low.data ? (
-                <Text className="mt-1 text-[17px] text-ink-muted">{`${total.data.count} ${total.data.count === 1 ? "item" : "items"} · ${low.data.count} low`}</Text>
+                <Text className="mt-1 text-[17px] text-ink-muted">{t("stock.sub", { count: total.data.count, low: low.data.count })}</Text>
               ) : (
                 <Skeleton width={130} height={14} style={{ marginTop: 9, marginBottom: 5 }} />
               )}
@@ -368,19 +367,19 @@ export default function Stock() {
             <View className="flex-row gap-1.5">
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={searching ? "Close search" : "Search items"}
+                accessibilityLabel={searching ? t("search.close") : t("stock.search")}
                 onPress={searching ? closeSearch : () => setSearching(true)}
                 className="size-12 items-center justify-center rounded-full border border-raised active:opacity-80"
               >
                 {searching ? <CloseIcon size={18} /> : <SearchIcon size={18} />}
               </Pressable>
-              <RoundButton size={48} bg={tokens.surface} label="New item" onPress={() => show({ mode: "new" })}>
+              <RoundButton size={48} bg={tokens.surface} label={t("stock.new")} onPress={() => show({ mode: "new" })}>
                 <PlusIcon size={18} />
               </RoundButton>
             </View>
           </View>
         </Rise>
-        {searching && <Input placeholder="Search items" value={query} onChangeText={setQuery} autoFocus autoCorrect={false} returnKeyType="search" className="h-12" />}
+        {searching && <Input placeholder={t("stock.search")} value={query} onChangeText={setQuery} autoFocus autoCorrect={false} returnKeyType="search" className="h-12" />}
 
         {/* Low items first, in a strip that runs off the right edge. Hidden while searching and when nothing is low. */}
         {!searching && (low.isPending || lows.length > 0) && (
@@ -394,10 +393,10 @@ export default function Stock() {
         <Rise i={2} style={{ flex: 1 }}>
           <View className="flex-1 overflow-hidden rounded-[32px] bg-surface">
             <View className="flex-row items-baseline justify-between gap-2.5 px-5 pb-[9px] pt-5">
-              <Text className="text-xl text-ink">All items</Text>
+              <Text className="text-xl text-ink">{t("moves.allItems")}</Text>
               <View className="flex-row items-center gap-1.5">
                 <View className="h-3 w-0.5 rounded-[1px]" style={{ backgroundColor: TICK }} />
-                <Text className="text-xs text-ink-muted">Limit</Text>
+                <Text className="text-xs text-ink-muted">{t("stock.col.threshold")}</Text>
               </View>
             </View>
             <FlatList
@@ -420,10 +419,10 @@ export default function Stock() {
                     [0, 1, 2, 3, 4].map((i) => <RowSkeleton key={i} />)
                   ) : list.isError ? (
                     <Pressable onPress={() => list.refetch()} className="my-2 rounded-[20px] bg-danger-soft/15 px-5 py-3">
-                      <Text className="text-sm text-red-ink">Couldn&apos;t load. Tap to retry.</Text>
+                      <Text className="text-sm text-red-ink">{t("error.loadRetry")}</Text>
                     </Pressable>
                   ) : (
-                    <Text className="py-6 text-center text-[15px] text-ink-muted">{q ? "No items found." : "No items yet. Add one with +."}</Text>
+                    <Text className="py-6 text-center text-[15px] text-ink-muted">{q ? t("stock.none") : t("stock.empty")}</Text>
                   )}
                 </View>
               }

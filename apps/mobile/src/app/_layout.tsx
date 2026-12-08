@@ -6,6 +6,7 @@ import { Stack } from "expo-router"
 import { StatusBar } from "expo-status-bar"
 import { useEffect } from "react"
 
+import { I18nProvider } from "@/lib/i18n"
 import { useSession } from "@/lib/session"
 
 import tokens from "../../tokens"
@@ -21,13 +22,15 @@ export default function RootLayout() {
   if (!fontsReady || !ready) return null
   return (
     <QueryClientProvider client={queryClient}>
-      <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: tokens.canvas } }}>
-        {/* Fades in, so its speak bar is seen growing out of the tab bar's Speak button. */}
-        <Stack.Screen name="customer/[id]/index" options={{ animation: "fade" }} />
-        <Stack.Screen name="staff/[id]" options={{ animation: "fade" }} />
-        <Stack.Screen name="speak" options={{ animation: "fade" }} />
-      </Stack>
+      <I18nProvider>
+        <StatusBar style="light" />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: tokens.canvas } }}>
+          {/* Fades in, so its speak bar is seen growing out of the tab bar's Speak button. */}
+          <Stack.Screen name="customer/[id]/index" options={{ animation: "fade" }} />
+          <Stack.Screen name="staff/[id]" options={{ animation: "fade" }} />
+          <Stack.Screen name="speak" options={{ animation: "fade" }} />
+        </Stack>
+      </I18nProvider>
     </QueryClientProvider>
   )
 }

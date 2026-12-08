@@ -1,18 +1,21 @@
-import { useMutation } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio"
+import { File } from "expo-file-system"
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react"
-import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native"
-import Animated, { FadeIn, FadeInDown, FadeOut, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
+import { Alert, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native"
+import Animated, { FadeIn, FadeInDown, FadeOut, interpolate, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { errorText } from "@/components/form"
-import { CloseIcon, MicIcon, SendIcon, StopIcon } from "@/components/icons"
+import { CheckIcon, CloseIcon, MicIcon, SendIcon, StopIcon } from "@/components/icons"
 import { Skeleton, speakButton } from "@/components/screen"
 import { LEVEL_MS, levelOf, Waveform } from "@/components/waveform"
 import { Text } from "@/components/text"
 import { post, type VoiceCommand } from "@/lib/api"
+import { tr, useI18n, useLanguages } from "@/lib/i18n"
 import { useKeyboardLift } from "@/lib/keyboard"
 import { ENTER, FADE, MORPH } from "@/lib/motion"
+import { sendCommand } from "@/lib/stream"
 import tokens from "../../tokens"
 
 const LIMIT_MS = 20_000 // the API takes clips of at most 20 seconds
@@ -21,6 +24,62 @@ const ON_LIME = "rgba(0,0,0,0.1)"
 const ROW = { flexDirection: "row", alignItems: "center" } as const
 
 export type Said = { text: string; audio?: boolean }
+/** Steps the server has reported finished for the message in flight: timings_ms keys → ms. */
+export type Ticks = Record<string, number>
+/** The message in flight; its id arrives as the stream's first line, and a cancel waits for it. */
+type Job = { abort: AbortController; id?: number; cancelled?: boolean; ticks: Ticks }
+
+/** The pipeline's steps and the timings_ms keys each adds up, as on the web. */
+export const STEPS = [
+  { label: "bolo.stage.audio", keys: ["normalise"] },
+  { label: "bolo.stage.heard", keys: ["stt"] },
+  { label: "bolo.stage.understood", keys: ["intent"] },
+  { label: "bolo.stage.ledger", keys: ["resolve", "commit"] },
+  { label: "bolo.stage.reply", keys: ["tts"] },
+]
+
+/** A dot that breathes, for the step being worked on. */
+function Pulse({ size, color }: { size: number; color: string }) {
+  const pulse = useSharedValue(0.3)
+  useEffect(() => {
+    pulse.value = withRepeat(withTiming(1, { duration: 700 }), -1, true)
+  }, [pulse])
+  const style = useAnimatedStyle(() => ({ opacity: pulse.value }))
+  return <Animated.View style={[{ width: size, height: size, borderRadius: 999, backgroundColor: color }, style]} />
+}
+
+/** The live queue, as the web's: each step ticks off with its time the moment the server reports it, and the step
+ *  being worked on breathes. A step counts as done once all its timings are in, or once a later step has started (a
+ *  question ends Khata after resolving, without a commit). A recording starts with Voice and Heard; a typed line at
+ *  Understood. Reply isn't waited for: its audio is made when first played. `compact` is one wrapping line for a
+ *  bubble on paper; otherwise a list on the dark ground. */
+export function Steps({ ticks, audio, compact }: { ticks: Ticks; audio: boolean; compact?: boolean }) {
+  const steps = STEPS.slice(audio ? 0 : 2, -1)
+  const started = steps.map((s) => s.keys.some((k) => k in ticks))
+  const done = steps.map((s, i) => s.keys.every((k) => k in ticks) || (started[i] && started.slice(i + 1).some(Boolean)))
+  const running = done.indexOf(false)
+  const ink = compact ? tokens.deep : tokens.ink
+  const label = `${tr("bolo.working")} ${steps.map((s, i) => `${tr(s.label)} ${tr(done[i] ? "bolo.step.done" : i === running ? "bolo.step.running" : "bolo.step.waiting")}`).join(", ")}`
+  return (
+    <View accessibilityLabel={label} accessibilityLiveRegion="polite" className={compact ? "shrink flex-row flex-wrap items-center gap-x-3 gap-y-1" : "gap-3 rounded-[24px] bg-surface px-5 py-4"}>
+      {steps.map((s, i) => (
+        <View key={s.label} className={`flex-row items-center ${compact ? "gap-1.5" : "gap-3"} ${!done[i] && i !== running ? "opacity-40" : ""}`}>
+          <View className={compact ? "size-3 items-center justify-center" : "size-4 items-center justify-center"}>
+            {done[i] ? (
+              <CheckIcon size={compact ? 12 : 16} color={compact ? tokens.deep : tokens["chart-vasooli"]} />
+            ) : i === running ? (
+              <Pulse size={compact ? 8 : 10} color={compact ? tokens.deep : tokens.lime} />
+            ) : (
+              <View style={{ width: compact ? 8 : 10, height: compact ? 8 : 10, borderRadius: 999, borderWidth: 1.5, borderColor: ink }} />
+            )}
+          </View>
+          <Text className={compact ? "text-[13px] text-deep" : "flex-1 text-sm text-ink"}>{tr(s.label)}</Text>
+          {!compact && done[i] && <Text className="text-xs text-ink-muted">{`${s.keys.reduce((a, k) => a + (ticks[k] ?? 0), 0).toLocaleString("en-IN")} ms`}</Text>}
+        </View>
+      ))}
+    </View>
+  )
+}
 
 /** The lime bar at the foot of a screen: type or speak a line for Khata, which writes it and answers above the bar.
  *  `about` is who the screen is for; a typed line that doesn't name them is sent as "<about>: <line>".
@@ -35,6 +94,8 @@ export function SpeakBar({
   onSent,
   onLanded,
   onFailed,
+  onProgress,
+  onCancelled,
   ref,
 }: {
   about?: string
@@ -46,10 +107,37 @@ export function SpeakBar({
   onSent?: (said: Said) => void
   onLanded: (c: VoiceCommand) => void
   onFailed?: (message: string) => void
-  ref?: Ref<{ say: (line: string) => void }>
+  /** Each step as the server finishes it, for a screen that shows the queue itself. */
+  onProgress?: (ticks: Ticks) => void
+  /** The message in flight was cancelled; the server reverses whatever it wrote. */
+  onCancelled?: () => void
+  ref?: Ref<{ say: (line: string) => void; cancel: () => void }>
 }) {
+  const qc = useQueryClient()
+  const { code, setLanguage } = useI18n()
+  const languages = useLanguages()
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardLift()
+
+  // The words came in a language other than the one on the screens: offer to switch, as the web does.
+  const offerLanguage = (c: VoiceCommand) => {
+    const detected = c.detected_language
+    if (!detected) return
+    // Hinglish screens are Latin script, so Devanagari typed there is worth offering Hindi for; speech isn't.
+    const from = code === "hi-Latn" && c.input_mode === "TEXT" ? code : code.split("-")[0]
+    const to = detected.split("-")[0]
+    if (from === to) return
+    // Hindi and Marathi share a script, and English words inside Hinglish aren't a switch.
+    if ((from === "hi" || from === "mr") && (to === "hi" || to === "mr")) return
+    if (code === "hi-Latn" && to === "en") return
+    const match = languages.data?.find((l) => l.code === detected)
+    if (!match) return
+    const language = match.native_name
+    Alert.alert(tr("bolo.languageMismatch", { language }), tr("bolo.languageMismatchBody", { language }), [
+      { text: tr("form.close"), style: "cancel" },
+      { text: tr("bolo.languageMismatchAction"), onPress: () => void setLanguage(detected).catch(() => {}) },
+    ])
+  }
   const mine = useSharedValue(0) // 1 while this bar's field has focus, so other fields' keyboards don't move it
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
@@ -73,21 +161,76 @@ export function SpeakBar({
   const [ownChat, setChat] = useState<number | null>(null)
   const chat = openChat !== undefined ? openChat : ownChat
 
-  const send = useMutation({
-    mutationFn: (body: FormData | { text: string; chat?: number }) => post<VoiceCommand>(body instanceof FormData ? "voice/commands/" : "voice/text-commands/", body, token),
-    onSuccess: (c) => {
+  const [busy, setBusy] = useState(false)
+  const [ticks, setTicks] = useState<Ticks>({})
+  const job = useRef<Job | null>(null)
+  // Leaving the screen stops reading the stream; the server still finishes the message.
+  useEffect(
+    () => () => {
+      const mine = job.current
+      if (mine && !mine.cancelled) ((mine.cancelled = true), mine.abort.abort())
+    },
+    [],
+  )
+
+  // The server reverses anything the message already wrote; only then stop reading its stream.
+  const drop = (mine: Job) =>
+    post(`voice/commands/${mine.id}/cancel/`, {}, token)
+      .then(() => qc.invalidateQueries())
+      .catch(() => {
+        const text = tr("bolo.cancelFailed")
+        setReply({ text, error: true })
+        onFailed?.(text)
+      })
+      .finally(() => mine.abort.abort())
+
+  const send = async (body: FormData | { text: string; chat?: number }) => {
+    const mine: Job = { abort: new AbortController(), ticks: {} }
+    job.current = mine
+    setTicks({})
+    setBusy(true)
+    try {
+      const c = await sendCommand(body instanceof FormData ? "voice/commands/" : "voice/text-commands/", body, token, {
+        signal: mine.abort.signal,
+        onId: (id) => {
+          mine.id = id
+          if (mine.cancelled) drop(mine)
+        },
+        onStage: (stage, ms) => {
+          if (mine.cancelled) return
+          mine.ticks = { ...mine.ticks, [stage]: ms }
+          setTicks(mine.ticks)
+          onProgress?.(mine.ticks)
+        },
+      })
+      if (mine.cancelled) return
       setChat(c.chat)
       if (c.transcript) setSaid((s) => s && { ...s, text: c.transcript })
       setReply({
-        text: c.response_text || "Done.",
+        text: c.response_text || tr("bolo.done"),
         asking: c.stage === "NEEDS_CLARIFICATION",
         error: c.stage === "FAILED",
       })
       onLanded(c)
-    },
-    onError: (e) => (setReply({ text: errorText(e), error: true }), onFailed?.(errorText(e))),
-  })
-  const busy = send.isPending
+      offerLanguage(c)
+    } catch (e) {
+      if (mine.cancelled) return
+      setReply({ text: errorText(e), error: true })
+      onFailed?.(errorText(e))
+    } finally {
+      if (job.current === mine) setBusy(false)
+    }
+  }
+
+  const cancel = () => {
+    const mine = job.current
+    if (!mine || mine.cancelled || !busy) return
+    mine.cancelled = true
+    setBusy(false)
+    setReply({ text: tr("bolo.cancelled") })
+    onCancelled?.()
+    if (mine.id) drop(mine)
+  }
 
   const sendText = (typed = text) => {
     const line = typed.trim()
@@ -98,13 +241,13 @@ export function SpeakBar({
     setSaid({ text: line })
     onSent?.({ text: line })
     setReply(null)
-    send.mutate({ text: words, ...(chat && { chat }) })
+    send({ text: words, ...(chat && { chat }) })
   }
-  useImperativeHandle(ref, () => ({ say: sendText }))
+  useImperativeHandle(ref, () => ({ say: sendText, cancel }))
 
   const startRecording = async () => {
     if (!(await requestRecordingPermissionsAsync()).granted) {
-      const text = "Allow the microphone for KhataFlow in your phone's settings to speak."
+      const text = tr("bolo.noMicPhone")
       onFailed?.(text)
       return setReply({ text, error: true })
     }
@@ -133,16 +276,13 @@ export function SpeakBar({
     setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {})
     if (!keep || !recorder.uri) return
     const form = new FormData()
-    // React Native uploads a { uri, name, type } part straight from the file.
-    form.append("audio", {
-      uri: recorder.uri,
-      name: "speech.m4a",
-      type: "audio/m4a",
-    } as unknown as Blob)
+    // expo/fetch uploads a file it can read the bytes of (not a { uri } part); on the web the recording is a blob URL.
+    if (Platform.OS === "web") form.append("audio", await (await fetch(recorder.uri)).blob(), "speech.webm")
+    else form.append("audio", new File(recorder.uri))
     if (chat) form.append("chat", String(chat))
     setSaid({ text: "", audio: true })
     onSent?.({ text: "", audio: true })
-    send.mutate(form)
+    send(form)
   }
 
   // The bar rests 12 above the safe area and rises to sit 12 above the keyboard, the same gap as at its sides.
@@ -199,14 +339,18 @@ export function SpeakBar({
             </View>
           )}
           {busy ? (
-            <View className="self-end rounded-[20px] bg-paper px-3.5 py-3">
-              <Skeleton width={150} height={12} color="rgba(0,0,0,0.12)" />
+            <View className="max-w-[92%] flex-row items-center gap-3 self-end rounded-[20px] bg-paper py-2 pl-3.5 pr-2">
+              <Steps ticks={ticks} audio={!!said?.audio} compact />
+              <Pressable accessibilityRole="button" onPress={cancel} hitSlop={6} className="h-8 flex-row items-center gap-1 rounded-full bg-black/10 px-3 active:opacity-70">
+                <CloseIcon size={12} color={tokens.deep} />
+                <Text className="text-[13px] text-deep">{tr("bolo.cancel")}</Text>
+              </Pressable>
             </View>
           ) : (
             reply && (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Dismiss reply"
+                accessibilityLabel={tr("bolo.dismiss")}
                 accessibilityLiveRegion="polite"
                 onPress={() => (setReply(null), setSaid(null))}
                 className={`max-w-[85%] flex-row items-start gap-2 self-end rounded-[20px] px-3.5 py-2.5 ${reply.error ? "bg-danger-soft" : "bg-paper"}`}
@@ -245,7 +389,7 @@ export function SpeakBar({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={recording ? "Stop without sending" : "Speak"}
+              accessibilityLabel={recording ? tr("bolo.discard") : tr("screen.bolo.title")}
               disabled={busy}
               onPress={recording ? () => stopRecording(false) : startRecording}
               style={{ backgroundColor: recording ? tokens.deep : ON_LIME }}
@@ -254,7 +398,7 @@ export function SpeakBar({
               {recording ? <StopIcon size={18} color={tokens.lime} /> : <MicIcon size={20} color={tokens.deep} />}
             </Pressable>
             {recording ? (
-              <Animated.View entering={FadeIn.duration(FADE)} accessibilityLabel={`Listening, ${elapsed} seconds. Tap send when done.`} style={[ROW, { flex: 1, gap: 12, paddingHorizontal: 4 }]}>
+              <Animated.View entering={FadeIn.duration(FADE)} accessibilityLabel={tr("bolo.listeningFor", { seconds: elapsed })} style={[ROW, { flex: 1, gap: 12, paddingHorizontal: 4 }]}>
                 <Text className="w-9 text-sm text-deep/60" style={{ fontVariant: ["tabular-nums"] }}>
                   {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
                 </Text>
@@ -262,7 +406,7 @@ export function SpeakBar({
               </Animated.View>
             ) : (
               <TextInput
-                accessibilityLabel={about ? `Type for ${about}` : "Type it"}
+                accessibilityLabel={about ? tr("bolo.typeFor", { name: about }) : tr("bolo.typeTitle")}
                 value={text}
                 onChangeText={setText}
                 onFocus={() => ((mine.value = 1), keyboard.lift())}
@@ -271,14 +415,14 @@ export function SpeakBar({
                 editable={!busy}
                 maxLength={400}
                 returnKeyType="send"
-                placeholder={busy ? "Writing it down…" : about ? `Speak or type for ${about}…` : "Speak or type…"}
+                placeholder={busy ? tr("bolo.writing") : about ? tr("bolo.placeholderFor", { name: about }) : tr("bolo.placeholder")}
                 placeholderTextColor="rgba(0,0,0,0.55)"
                 className="h-full flex-1 px-1 font-sans text-base text-deep"
               />
             )}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Send"
+              accessibilityLabel={tr("header.send")}
               disabled={!ready || busy}
               onPress={recording ? () => stopRecording(true) : () => sendText()}
               className="size-[54px] items-center justify-center rounded-full bg-deep active:opacity-80"

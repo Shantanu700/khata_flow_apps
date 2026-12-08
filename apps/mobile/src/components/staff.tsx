@@ -1,15 +1,17 @@
 import { useMutation, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query"
-import { Image } from "expo-image"
-import { useState } from "react"
-import { Alert, Pressable, TextInput, View, type ViewStyle } from "react-native"
+import { useRef, useState, type ComponentRef, type ReactNode } from "react"
+import { Alert, Modal, Pressable, StyleSheet, TextInput, useWindowDimensions, View, type PressableProps, type ViewStyle } from "react-native"
+import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 
 import { ErrorNote, Input, PrimaryButton, errorText } from "@/components/form"
 import { CheckIcon, TrashIcon } from "@/components/icons"
+import { Face as PhotoFace, PhotoField, photoSrc, savePhoto, type PhotoChange } from "@/components/photo"
 import { Text } from "@/components/text"
-import { API_URL, ApiError, del, post, put, type Page, type Staff, type StaffMonth } from "@/lib/api"
-import { dayLabel, initials, inr, isoDay } from "@/lib/format"
+import { ApiError, del, post, put, type Page, type Staff, type StaffMonth } from "@/lib/api"
+import { dayLabel, inr, isoDay } from "@/lib/format"
 import { useLiftOnFocus } from "@/lib/keyboard"
+import { tr, useI18n } from "@/lib/i18n"
 import { FADE } from "@/lib/motion"
 import tokens from "../../tokens"
 
@@ -20,14 +22,18 @@ export const SALARY = tokens["heat-2"]
 
 export type DayMark = "present" | "half" | "absent"
 export type Money = "STAFF_ADVANCE" | "SALARY_PAID"
-export const MARK_LABEL: Record<DayMark | "none", string> = { present: "Present", half: "Half day", absent: "Absent", none: "No record" }
+// Read when shown, so the words follow the shop's language.
+export const MARK_LABEL: Record<DayMark | "none", string> = Object.defineProperties(
+  {} as Record<DayMark | "none", string>,
+  Object.fromEntries((["present", "half", "absent", "none"] as const).map((m) => [m, { enumerable: true, get: () => tr(`staff.mark.${m}`) }])),
+)
 const MAX_SALARY = 1_000_000
 const TODAY_RING = "rgba(255,255,255,0.55)"
 
 /** What can still be handed over this month, as advance or salary (the server refuses more). */
 export const salaryLeft = (s: Staff) => Math.max(0, (s.monthly_salary ?? 0) - (s.staff_due?.advances ?? 0) - (s.staff_due?.salary_paid ?? 0) - (s.staff_due?.carried ?? 0))
 export const dueOf = (s: Staff) => s.staff_due?.due ?? 0
-export const dueLabel = (due: number) => (due < 0 ? "advance more than earned" : "due, after advance")
+export const dueLabel = (due: number) => (due < 0 ? tr("staff.overAdvance") : tr("staff.dueAfter"))
 
 /** The last n days, oldest first, as ISO dates. */
 export const lastDays = (n: number) =>
@@ -121,7 +127,7 @@ export function useMarkToday(token: string) {
     onMutate: (s) => showDay(qc, s.id, isoDay(), s.present_today ? "absent" : "present"),
     onError: (e, _s, restore) => {
       restore?.()
-      Alert.alert("Couldn't change attendance", errorText(e))
+      Alert.alert(tr("staff.dayError"), errorText(e))
     },
     onSettled: (_d, _e, s) => refreshStaff(qc, s.id),
   })
@@ -135,64 +141,85 @@ export function useSetDay(token: string) {
     onMutate: ({ s, on, mark }) => showDay(qc, s.id, on, mark),
     onError: (e, _v, restore) => {
       restore?.()
-      Alert.alert("Couldn't change attendance", e instanceof ApiError && e.code === "ATTENDANCE_WINDOW" ? "Attendance can be changed only for this month and last month." : errorText(e))
+      Alert.alert(tr("staff.dayError"), errorText(e))
     },
     onSettled: (_d, _e, { s }) => refreshStaff(qc, s.id),
   })
   return (s: Staff, on: string, mark: DayMark) => m.mutate({ s, on, mark })
 }
 
-/** The sheet for one day: Present, Half day or Absent, the current one ticked. */
-export function DayPicker({ name, on, current, onPick }: { name: string; on: string; current: DayMark; onPick: (mark: DayMark) => void }) {
+const MENU_W = 208
+const MENU_H = 192 // 6 padding, the 36 date, three 48 rows, 6 padding
+
+/** A day's dot (or calendar date) that opens a small menu beside it, as a dropdown: the date, then Present,
+ *  Half day and Absent, the current one ticked. One tap sets the day and closes it; a tap anywhere else
+ *  just closes it. */
+export function DayMenu({
+  on,
+  current,
+  onPick,
+  label,
+  style,
+  className,
+  hitSlop,
+  children,
+}: {
+  on: string
+  current: DayMark
+  onPick: (mark: DayMark) => void
+  label: string
+  style?: ViewStyle
+  className?: string
+  hitSlop?: PressableProps["hitSlop"]
+  children: ReactNode
+}) {
+  const anchor = useRef<ComponentRef<typeof View>>(null)
+  const [at, setAt] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+  const { width, height } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
+  const close = () => setAt(null)
+  const pick = (mark: DayMark) => (close(), mark === current || onPick(mark))
+  // A dropdown: under the day, lined up with it; above it when the screen runs out below.
+  const left = at ? Math.min(Math.max(12, at.x), width - 12 - MENU_W) : 0
+  const top = !at ? 0 : at.y + at.h + 4 + MENU_H <= height - insets.bottom - 8 ? at.y + at.h + 4 : at.y - MENU_H - 4
   return (
-    <View className="gap-4">
-      <View className="gap-1">
-        <Text weight="light" className="text-[26px] leading-[32px] text-ink">{`Change ${dayLabel(on)}`}</Text>
-        <Text className="text-sm text-ink-muted">{name}</Text>
-      </View>
-      <View accessibilityRole="radiogroup" accessibilityLabel={`Change ${dayLabel(on)}`} className="gap-1.5">
-        {(["present", "half", "absent"] as const).map((mark) => (
-          <Pressable
-            key={mark}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: mark === current }}
-            onPress={() => onPick(mark)}
-            className={`h-14 flex-row items-center gap-3 rounded-full px-5 active:opacity-80 ${mark === current ? "bg-raised" : "bg-canvas"}`}
-          >
-            <DayDot mark={mark} ground={tokens.hairline} style={{ width: 14, height: 14 }} />
-            <Text className="flex-1 text-base text-ink">{MARK_LABEL[mark]}</Text>
-            {mark === current && <CheckIcon size={16} />}
-          </Pressable>
-        ))}
-      </View>
-    </View>
+    <>
+      <Pressable
+        ref={anchor}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}. ${tr("staff.changeDay", { date: "" }).trim()}`}
+        onPress={() => anchor.current?.measureInWindow((x, y, w, h) => setAt({ x, y, w, h }))}
+        hitSlop={hitSlop}
+        style={style}
+        className={className}
+      >
+        {children}
+      </Pressable>
+      <Modal visible={!!at} transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr("form.close")} onPress={close} style={StyleSheet.absoluteFill} />
+        <View style={{ position: "absolute", left, top, width: MENU_W, boxShadow: "0 8px 24px rgba(0,0,0,0.5)" }} className="rounded-2xl border border-hairline bg-raised py-1.5">
+          <Text className="h-9 px-4 pt-2.5 text-xs text-ink-muted">{dayLabel(on)}</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel={tr("staff.changeDay", { date: dayLabel(on) })}>
+            {(["present", "half", "absent"] as const).map((mark) => (
+              <Pressable key={mark} accessibilityRole="radio" accessibilityState={{ checked: mark === current }} onPress={() => pick(mark)} className="h-12 flex-row items-center gap-3 px-4 active:bg-surface">
+                <DayDot mark={mark} ground={tokens.hairline} style={{ width: 12, height: 12 }} />
+                <Text className="flex-1 text-[15px] text-ink">{MARK_LABEL[mark]}</Text>
+                {mark === current && <CheckIcon size={16} color={tokens.lime} />}
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </Modal>
+    </>
   )
 }
 
 /** A face: the staff member's photo when they have one, else their initials. */
-export function Face({ s, size, token, bg = tokens.raised }: { s: Staff; size: number; token: string; bg?: string }) {
-  return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg }} className="items-center justify-center overflow-hidden">
-      {s.photo_key ? (
-        <Image
-          accessibilityIgnoresInvertColors
-          // The photo is served only to the shop's owner, so it is fetched with the session's token.
-          source={{ uri: `${API_URL}/api/v1/parties/${s.id}/photo/?v=${s.photo_key}`, headers: { Authorization: `Token ${token}` } }}
-          style={{ width: size, height: size }}
-          contentFit="cover"
-          transition={FADE}
-        />
-      ) : (
-        <Text weight="semibold" className="text-sm text-ink">
-          {initials(s.name)}
-        </Text>
-      )}
-    </View>
-  )
-}
+export const Face = ({ s, size, token, bg }: { s: Staff; size: number; token: string; bg?: string }) => <PhotoFace name={s.name} src={photoSrc(`parties/${s.id}`, s.photo_key)} size={size} token={token} bg={bg} />
 
 /** Advance (STAFF_ADVANCE) or salary (SALARY_PAID): both come out of this month's salary. */
 export function PayForm({ s, kind, token, onDone }: { s: Staff; kind: Money; token: string; onDone: () => void }) {
+  const { t } = useI18n()
   const lift = useLiftOnFocus()
   const [amount, setAmount] = useState("")
   const [error, setError] = useState("")
@@ -200,7 +227,7 @@ export function PayForm({ s, kind, token, onDone }: { s: Staff; kind: Money; tok
   const earnedDue = Math.max(0, Math.min(left, dueOf(s)))
   const advance = kind === "STAFF_ADVANCE"
   const cap = advance ? left : earnedDue
-  const refusal = advance ? `Only ${inr(cap)} of this month's salary is left.` : `Only ${inr(cap)} of this month's earned salary is still unpaid.`
+  const refusal = t(advance ? "error.EXCEEDS_SALARY" : "error.EXCEEDS_EARNED", { amount: inr(cap) })
   const val = Number(amount) || 0
   const over = val > cap
 
@@ -210,7 +237,7 @@ export function PayForm({ s, kind, token, onDone }: { s: Staff; kind: Money; tok
     onError: (e) => setError(e instanceof ApiError && (e.code === "EXCEEDS_SALARY" || e.code === "EXCEEDS_EARNED") ? refusal : errorText(e)),
   })
   const submit = () => {
-    if (val <= 0) return setError("Enter an amount.")
+    if (val <= 0) return setError(t("form.enterAmount"))
     if (over) return
     setError("")
     save.mutate()
@@ -219,8 +246,10 @@ export function PayForm({ s, kind, token, onDone }: { s: Staff; kind: Money; tok
   return (
     <View className="gap-5">
       <View className="gap-1">
-        <Text weight="light" numberOfLines={2} className="text-[26px] leading-[32px] text-ink">{`${advance ? "Advance" : "Salary"} to ${s.name}`}</Text>
-        <Text className="text-sm text-ink-muted">{`Salary ${inr(s.monthly_salary ?? 0)}. This month, ${inr(s.staff_due?.advances ?? 0)} advance and ${inr(s.staff_due?.salary_paid ?? 0)} salary given.`}</Text>
+        <Text weight="light" numberOfLines={2} className="text-[26px] leading-[32px] text-ink">
+          {t(advance ? "staff.advanceTitle" : "staff.salaryTitle", { name: s.name })}
+        </Text>
+        <Text className="text-sm text-ink-muted">{t("staff.payBody", { salary: inr(s.monthly_salary ?? 0), advance: inr(s.staff_due?.advances ?? 0), paid: inr(s.staff_due?.salary_paid ?? 0) })}</Text>
       </View>
       <View className="gap-3">
         <View className={`h-16 flex-row items-center gap-2 rounded-full border-2 bg-raised px-[22px] ${over ? "border-red-ink" : "border-transparent"}`}>
@@ -228,7 +257,7 @@ export function PayForm({ s, kind, token, onDone }: { s: Staff; kind: Money; tok
             ₹
           </Text>
           <TextInput
-            accessibilityLabel="Amount"
+            accessibilityLabel={t("col.amount")}
             value={amount}
             onChangeText={(v) => (setAmount(v.replace(/\D/g, "").slice(0, 7)), setError(""))}
             onFocus={lift}
@@ -242,7 +271,7 @@ export function PayForm({ s, kind, token, onDone }: { s: Staff; kind: Money; tok
         {!advance && earnedDue > 0 && (
           <Animated.View entering={FadeIn.duration(FADE)} exiting={FadeOut.duration(FADE)} style={{ alignSelf: "flex-start" }}>
             <Pressable accessibilityRole="button" onPress={() => (setAmount(String(earnedDue)), setError(""))} className="rounded-full bg-raised px-4 py-2 active:opacity-80">
-              <Text className="text-[13px] text-ink">{`Earned so far ${inr(earnedDue)}`}</Text>
+              <Text className="text-[13px] text-ink">{t("staff.payEarned", { amount: inr(earnedDue) })}</Text>
             </Pressable>
           </Animated.View>
         )}
@@ -252,13 +281,13 @@ export function PayForm({ s, kind, token, onDone }: { s: Staff; kind: Money; tok
           <Text className="flex-1 text-sm text-red-ink">{refusal}</Text>
         ) : (
           <>
-            <Text className="text-sm text-ink-muted">Salary left</Text>
+            <Text className="text-sm text-ink-muted">{t("staff.leftAfter")}</Text>
             <Text className="text-[17px] text-ink">{inr(cap - val)}</Text>
           </>
         )}
       </View>
       <ErrorNote text={error} />
-      <PrimaryButton label={advance ? "Write advance" : "Write salary"} busyLabel="Saving…" busy={save.isPending} onPress={submit} />
+      <PrimaryButton label={advance ? t("staff.writeAdvance") : t("staff.writeSalary")} busyLabel={t("form.saving")} busy={save.isPending} onPress={submit} />
     </View>
   )
 }
@@ -266,25 +295,28 @@ export function PayForm({ s, kind, token, onDone }: { s: Staff; kind: Money; tok
 /** A new staff member (name and salary), an existing one's salary, or their removal. Attendance and money change
  *  only through entries. */
 export function StaffForm({ s, token, onDone }: { s: Staff | null; token: string; onDone: (removed?: boolean) => void }) {
+  const { t } = useI18n()
   const [name, setName] = useState("")
   const [salary, setSalary] = useState(String(s?.monthly_salary ?? 8000))
   const [error, setError] = useState("")
   const [removing, setRemoving] = useState(false)
+  const [photo, setPhoto] = useState<PhotoChange>()
 
   const save = useMutation({
-    // Updates send the whole person (PUT); only the salary changes.
-    mutationFn: () => {
+    // Updates send the whole person (PUT); only the salary changes. The photo has its own call after.
+    mutationFn: async () => {
       const body = { name: s?.name ?? name.trim().replace(/\s+/g, " "), aliases: s?.aliases ?? [], kind: "STAFF", monthly_salary: Number(salary) || 0, is_active: s?.is_active ?? true }
-      return s ? put(`parties/${s.id}/`, body, token) : post("parties/", body, token)
+      const saved = await (s ? put<Staff>(`parties/${s.id}/`, body, token) : post<Staff>("parties/", body, token))
+      await savePhoto(`parties/${saved.id}`, photo, token)
     },
     onSuccess: () => onDone(),
-    onError: (e) => setError(e instanceof ApiError && e.details.name ? `"${name.trim()}" is already in the list.` : errorText(e)),
+    onError: (e) => setError(e instanceof ApiError && e.details.name ? t("error.duplicateName", { name: name.trim() }) : errorText(e)),
   })
   const remove = useMutation({ mutationFn: () => del(`parties/${s!.id}/`, token), onSuccess: () => onDone(true), onError: (e) => setError(errorText(e)) })
 
   const submit = () => {
-    if (!s && !name.trim()) return setError("Write a name.")
-    if (Number(salary) > MAX_SALARY) return setError(`Enter at most ${inr(MAX_SALARY)}.`)
+    if (!s && !name.trim()) return setError(t("form.nameMissing"))
+    if (Number(salary) > MAX_SALARY) return setError(t("form.max", { max: inr(MAX_SALARY) }))
     setError("")
     save.mutate()
   }
@@ -293,8 +325,10 @@ export function StaffForm({ s, token, onDone }: { s: Staff | null; token: string
     return (
       <View className="gap-5">
         <View className="gap-1">
-          <Text weight="light" className="text-[26px] leading-[32px] text-ink">{`Remove ${s.name}?`}</Text>
-          <Text className="text-sm text-ink-muted">They&apos;ll be removed from the staff list. Their past attendance and payments stay in Entries, nothing is erased.</Text>
+          <Text weight="light" className="text-[26px] leading-[32px] text-ink">
+            {t("form.removeTitle", { name: s.name })}
+          </Text>
+          <Text className="text-sm text-ink-muted">{t("staff.deleteBody")}</Text>
         </View>
         <ErrorNote text={error} />
         <Pressable
@@ -305,11 +339,11 @@ export function StaffForm({ s, token, onDone }: { s: Staff | null; token: string
         >
           <TrashIcon size={18} color={tokens.deep} />
           <Text weight="medium" className="text-base text-deep">
-            {remove.isPending ? "Removing…" : "Yes, remove"}
+            {remove.isPending ? t("form.removing") : t("form.confirmDelete")}
           </Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => (setRemoving(false), setError(""))} className="h-12 items-center justify-center rounded-full active:opacity-70">
-          <Text className="text-base text-ink-muted">Keep them</Text>
+          <Text className="text-base text-ink-muted">{t("form.keepThem")}</Text>
         </Pressable>
       </View>
     )
@@ -318,21 +352,24 @@ export function StaffForm({ s, token, onDone }: { s: Staff | null; token: string
     <View className="gap-5">
       <View className="gap-1">
         <Text weight="light" numberOfLines={2} className="text-[26px] leading-[32px] text-ink">
-          {s ? s.name : "New staff"}
+          {s ? s.name : t("staff.new")}
         </Text>
-        {s && <Text className="text-sm text-ink-muted">Change the monthly salary. Attendance and advance change only through entries.</Text>}
+        <Text className="text-sm text-ink-muted">{s ? t("staff.editBody") : t("staff.newBody")}</Text>
       </View>
-      {!s && <Input accessibilityLabel="Name" placeholder="Like Mohan" value={name} onChangeText={(v) => (setName(v), setError(""))} maxLength={30} autoFocus invalid={!!error && !name.trim()} />}
+      <PhotoField name={s?.name ?? name} src={s ? photoSrc(`parties/${s.id}`, s.photo_key) : null} change={photo} onChange={setPhoto} token={token} />
+      {!s && (
+        <Input accessibilityLabel={t("form.name")} placeholder={t("staff.namePlaceholder")} value={name} onChangeText={(v) => (setName(v), setError(""))} maxLength={30} autoFocus invalid={!!error && !name.trim()} />
+      )}
       <View className="gap-2">
-        <Text className="text-[13px] text-ink-muted">Salary (₹ / month)</Text>
-        <Input accessibilityLabel="Salary (₹ / month)" value={salary} onChangeText={(v) => setSalary(v.replace(/\D/g, "").slice(0, 7))} keyboardType="number-pad" selectTextOnFocus autoFocus={!!s} />
+        <Text className="text-[13px] text-ink-muted">{t("staff.salaryLabel")}</Text>
+        <Input accessibilityLabel={t("staff.salaryLabel")} value={salary} onChangeText={(v) => setSalary(v.replace(/\D/g, "").slice(0, 7))} keyboardType="number-pad" selectTextOnFocus autoFocus={!!s} />
       </View>
       <ErrorNote text={error} />
-      <PrimaryButton label={s ? "Save" : "Add"} busyLabel="Saving…" busy={save.isPending} onPress={submit} />
+      <PrimaryButton label={s ? t("form.save") : t("form.add")} busyLabel={t("form.saving")} busy={save.isPending} onPress={submit} />
       {s && (
         <Pressable accessibilityRole="button" onPress={() => (setRemoving(true), setError(""))} className="h-12 flex-row items-center justify-center gap-2 rounded-full active:opacity-70">
           <TrashIcon size={16} color={tokens["red-ink"]} />
-          <Text className="text-base text-red-ink">Remove from staff</Text>
+          <Text className="text-base text-red-ink">{t("staff.remove")}</Text>
         </Pressable>
       )}
     </View>
