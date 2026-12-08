@@ -54,7 +54,7 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
     { label: "Home", Icon: HomeIcon, to: "home" },
     { label: "Ledger", Icon: BookIcon, to: "khata" },
     { label: "Stock", Icon: BoxIcon, to: "stock" },
-    { label: "Staff", Icon: UsersIcon },
+    { label: "Staff", Icon: UsersIcon, to: "staff" },
     { label: "Entries", Icon: ListIcon },
   ]
   return (

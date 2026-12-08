@@ -25,6 +25,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: tokens.canvas } }}>
         {/* Fades in, so its speak bar is seen growing out of the tab bar's Speak button. */}
         <Stack.Screen name="customer/[id]/index" options={{ animation: "fade" }} />
+        <Stack.Screen name="staff/[id]" options={{ animation: "fade" }} />
       </Stack>
     </QueryClientProvider>
   )

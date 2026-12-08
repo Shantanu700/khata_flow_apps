@@ -41,3 +41,10 @@ export function dayLabel(iso: string, today = new Date()): string {
 
 /** A stock quantity as the web shows it: 2.5, 12, never 12.000. */
 export const qty = (n: number | null | undefined) => String(Number(n ?? 0))
+
+/** A local calendar day as the API writes it: 2026-12-08. */
+export const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+/** "December 2026" for "2026-12". */
+export const monthLabel = (month: string) => `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`

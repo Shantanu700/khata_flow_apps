@@ -11,6 +11,8 @@ export type Summary = {
   week_credit: number
   week_payment: number
   low_stock: { id: number; name: string }[]
+  /** One per staff member: this month's due after advance (below zero: advance has outrun earnings). */
+  staff_dues: { id: number; due: number }[]
 }
 
 /** A customer from GET /api/v1/parties/ (the fields the app shows). balance > 0: they owe the shop; < 0: advance. */
@@ -38,6 +40,32 @@ export type Entry = {
 
 /** A typed or spoken message from POST /api/v1/voice/text-commands/ or voice/commands/, and Khata's reply. */
 export type VoiceCommand = { id: number; chat: number | null; stage: string; transcript: string; response_text: string }
+
+/** This month's pay so far for a staff member (the same shape as GET parties/{id}/month/, less the days). */
+export type StaffDue = { days_present: number; days_in_month: number; earned: number; advances: number; salary_paid: number; carried: number; due: number }
+
+/** A staff member from GET /api/v1/parties/?kind=STAFF. present_today is today's attendance entry id (null: not
+ *  marked); attendance_14d lists the last 14 days present (full or half), half_days_14d which of them were half. */
+export type Staff = {
+  id: number
+  name: string
+  aliases: string[]
+  is_active: boolean
+  monthly_salary: number | null
+  staff_due: StaffDue | null
+  present_today: number | null
+  attendance_14d: string[] | null
+  half_days_14d: string[] | null
+  created_at: string
+  first_entry_on: string | null
+  photo_key: string | null
+}
+
+/** GET /api/v1/parties/{id}/month/?month=YYYY-MM: the month's pay, and its days present for the calendar. */
+export type StaffMonth = StaffDue & { month: string; monthly_salary: number | null; present_days: string[]; half_days: string[] }
+
+/** An advance, a salary payment, or an undo of one, from GET entries/?party=…&kind=STAFF_ADVANCE,SALARY_PAID,REVERSAL. */
+export type StaffEntry = Omit<Entry, "kind"> & { kind: "STAFF_ADVANCE" | "SALARY_PAID" | "REVERSAL" }
 
 export type Page<T> = { count: number; next?: string | null; results: T[] }
 
