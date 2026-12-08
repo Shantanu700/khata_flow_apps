@@ -152,7 +152,7 @@ export default function Home() {
                 <Skeleton width="80%" height={12} />
               </View>
             )}
-            <RoundButton size={40} bg={tokens.raised} label="Open stock">
+            <RoundButton size={40} bg={tokens.raised} label="Open stock" onPress={() => router.navigate("/stock")}>
               <ArrowIcon size={16} />
             </RoundButton>
           </View>

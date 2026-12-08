@@ -16,6 +16,11 @@ export type Summary = {
 /** A customer from GET /api/v1/parties/ (the fields the app shows). balance > 0: they owe the shop; < 0: advance. */
 export type Party = { id: number; name: string; balance: number | null; last_entry_on: string | null }
 
+export type Unit = "PACKET" | "KG" | "LITRE" | "PIECE"
+
+/** An item from GET /api/v1/products/; it is low once stock_level is at or below low_stock_threshold. */
+export type Product = { id: number; name: string; aliases: string[]; unit: Unit; stock_level: number; low_stock_threshold: number; is_active: boolean; is_low: boolean }
+
 export type EntryKind = "CREDIT_GIVEN" | "PAYMENT_RECEIVED" | "REVERSAL"
 
 /** A customer's ledger line from GET /api/v1/entries/?party=…; running_balance is what they owed after it
@@ -48,7 +53,7 @@ export class ApiError extends Error {
 
 /** A call to the API; a non-2xx answer throws ApiError with the API's error code and field details. A 401 on a
  *  signed-in call means the token was revoked (signed out elsewhere), so the session ends. */
-async function request<T>(method: "GET" | "POST", path: string, body?: unknown, token?: string): Promise<T> {
+async function request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, token?: string): Promise<T> {
   // FormData (a recording) sets its own multipart content type.
   const form = body instanceof FormData
   const res = await fetch(`${API_URL}/api/v1/${path}`, {
@@ -64,3 +69,6 @@ async function request<T>(method: "GET" | "POST", path: string, body?: unknown, 
 
 export const get = <T>(path: string, token: string) => request<T>("GET", path, undefined, token)
 export const post = <T>(path: string, body: unknown, token?: string) => request<T>("POST", path, body, token)
+/** Updates send the whole object: the API takes PUT, never PATCH. */
+export const put = <T>(path: string, body: unknown, token: string) => request<T>("PUT", path, body, token)
+export const del = (path: string, token: string) => request<unknown>("DELETE", path, undefined, token)

@@ -38,3 +38,6 @@ export function dayLabel(iso: string, today = new Date()): string {
   const [, m, d] = iso.split("-").map(Number)
   return `${d} ${MONTHS[m - 1]}`
 }
+
+/** A stock quantity as the web shows it: 2.5, 12, never 12.000. */
+export const qty = (n: number | null | undefined) => String(Number(n ?? 0))

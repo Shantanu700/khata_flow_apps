@@ -13,6 +13,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="home" />
       <Tabs.Screen name="khata" />
+      <Tabs.Screen name="stock" />
     </Tabs>
   )
 }

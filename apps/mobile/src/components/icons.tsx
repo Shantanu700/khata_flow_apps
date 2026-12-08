@@ -114,3 +114,8 @@ export const StopIcon = (p: IconProps) => (
     <Rect x="6" y="6" width="12" height="12" rx="2" />
   </Icon>
 )
+export const TrashIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
+  </Icon>
+)

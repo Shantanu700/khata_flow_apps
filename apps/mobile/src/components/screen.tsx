@@ -3,11 +3,12 @@ import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import { Pressable, useWindowDimensions, View, type ViewStyle } from "react-native"
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
+import { create } from "zustand"
 
 import { BookIcon, BoxIcon, HomeIcon, ListIcon, MicIcon, UsersIcon } from "@/components/icons"
 import { Text } from "@/components/text"
 import { signed } from "@/lib/format"
-import { ENTER, MORPH, STAGGER } from "@/lib/motion"
+import { ENTER, MORPH, SLIDE, STAGGER } from "@/lib/motion"
 import tokens from "../../tokens"
 
 /** Blocks rise in one after another (the web's entrance: 0.6s power3.out, 40ms apart). */
@@ -34,23 +35,33 @@ export const Dot = ({ color }: { color: string }) => <View className="size-2 rou
 export const speakButton = (b: number) => ({ left: 12 + 7 + 5 * (b + 4), right: 12 + 7, bottom: 6, height: b })
 export const tabButtonSize = (width: number) => (width < 380 ? 44 : 50)
 
+/** A screen sets `hidden` while its bottom sheet is open, and the tab bar drops away under the rising sheet. */
+export const useTabBar = create<{ hidden: boolean }>(() => ({ hidden: false }))
+
 /** The bottom bar: the five screens, then Speak. Stock, Staff, Entries and Speak light up as they're built. */
 export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets()
   const active = state.routes[state.index].name
   // Below 380dp the round buttons shrink so Speak keeps its word and mic.
   const b = tabButtonSize(useWindowDimensions().width)
+  const hidden = useTabBar((t) => t.hidden)
+  const down = useSharedValue(0)
+  useEffect(() => {
+    down.value = withTiming(hidden ? 1 : 0, SLIDE)
+  }, [hidden, down])
+  const drop = useAnimatedStyle(() => ({ opacity: 1 - down.value, transform: [{ translateY: down.value * (b + 12 + insets.bottom + 12) }] }))
   const tabs: { label: string; Icon: typeof HomeIcon; to?: string }[] = [
     { label: "Home", Icon: HomeIcon, to: "home" },
     { label: "Ledger", Icon: BookIcon, to: "khata" },
-    { label: "Stock", Icon: BoxIcon },
+    { label: "Stock", Icon: BoxIcon, to: "stock" },
     { label: "Staff", Icon: UsersIcon },
     { label: "Entries", Icon: ListIcon },
   ]
   return (
+    <Animated.View pointerEvents={hidden ? "none" : "auto"} style={[{ position: "absolute", left: 12, right: 12, bottom: insets.bottom + 12 }, drop]}>
     <View
-      className="absolute left-3 right-3 flex-row items-center gap-1 rounded-full border p-1.5"
-      style={{ bottom: insets.bottom + 12, height: b + 12, backgroundColor: "rgba(20,20,20,0.94)", borderColor: "rgba(255,255,255,0.1)" }}
+      className="flex-row items-center gap-1 rounded-full border p-1.5"
+      style={{ height: b + 12, backgroundColor: "rgba(20,20,20,0.94)", borderColor: "rgba(255,255,255,0.1)" }}
     >
       {tabs.map(({ label, Icon, to }) => {
         const on = to === active
@@ -65,6 +76,7 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         <MicIcon size={18} color="#000" />
       </Pressable>
     </View>
+    </Animated.View>
   )
 }
 
