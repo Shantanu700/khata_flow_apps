@@ -1,6 +1,8 @@
+import { router } from "expo-router"
 import type { BottomTabBarProps } from "expo-router/js-tabs"
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
-import { Pressable, useWindowDimensions, View, type ViewStyle } from "react-native"
+import { BlurView } from "expo-blur"
+import { createRef, useEffect, useState, type ComponentProps, type ComponentRef, type ReactNode, type RefObject } from "react"
+import { Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native"
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { create } from "zustand"
@@ -14,7 +16,12 @@ import tokens from "../../tokens"
 /** Blocks rise in one after another (the web's entrance: 0.6s power3.out, 40ms apart). */
 export function Rise({ i, style, children }: { i: number; style?: ViewStyle; children: ReactNode }) {
   return (
-    <Animated.View style={style} entering={FadeInDown.delay(i * STAGGER).duration(ENTER.duration).easing(ENTER.easing)}>
+    <Animated.View
+      style={style}
+      entering={FadeInDown.delay(i * STAGGER)
+        .duration(ENTER.duration)
+        .easing(ENTER.easing)}
+    >
       {children}
     </Animated.View>
   )
@@ -30,15 +37,23 @@ export function RoundButton({ size, bg, label, onPress, children }: { size: numb
 
 export const Dot = ({ color }: { color: string }) => <View className="size-2 rounded-full" style={{ backgroundColor: color }} />
 
-/** Where the tab bar's Speak button sits, from the bar's own layout below: 12 from the screen edges, a 1px border and
- *  6 padding, then five round buttons 4 apart. Screens that open with a speak bar grow it out of this spot. */
-export const speakButton = (b: number) => ({ left: 12 + 7 + 5 * (b + 4), right: 12 + 7, bottom: 6, height: b })
+/** Where the floating Speak button sits, at the right end of the tab bar's row: a circle as tall as the bar, 12 from
+ *  the screen's right edge. Screens that open with a speak bar grow it out of this spot. */
+export const speakButton = (width: number) => {
+  const size = tabButtonSize(width) + 12
+  return { left: width - 12 - size, right: 12, bottom: 0, height: size }
+}
 export const tabButtonSize = (width: number) => (width < 380 ? 44 : 50)
 
 /** A screen sets `hidden` while its bottom sheet is open, and the tab bar drops away under the rising sheet. */
 export const useTabBar = create<{ hidden: boolean }>(() => ({ hidden: false }))
 
-/** The bottom bar: the five screens, then Speak. Stock, Staff, Entries and Speak light up as they're built. */
+// Each tab's screen sits in a BlurTargetView (the tabs layout), so the bar can frost what scrolls under it on
+// Android too; iOS and web blur whatever is behind.
+const targets: Record<string, RefObject<ComponentRef<typeof View> | null>> = {}
+export const blurTarget = (route: string) => (targets[route] ??= createRef<ComponentRef<typeof View>>())
+
+/** The bottom bar: the five screens in a frosted pill, and Speak beside it as a floating lime mic. */
 export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets()
   const active = state.routes[state.index].name
@@ -55,27 +70,32 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
     { label: "Ledger", Icon: BookIcon, to: "khata" },
     { label: "Stock", Icon: BoxIcon, to: "stock" },
     { label: "Staff", Icon: UsersIcon, to: "staff" },
-    { label: "Entries", Icon: ListIcon },
+    { label: "Entries", Icon: ListIcon, to: "entries" },
   ]
   return (
-    <Animated.View pointerEvents={hidden ? "none" : "auto"} style={[{ position: "absolute", left: 12, right: 12, bottom: insets.bottom + 12 }, drop]}>
-    <View
-      className="flex-row items-center gap-1 rounded-full border p-1.5"
-      style={{ height: b + 12, backgroundColor: "rgba(20,20,20,0.94)", borderColor: "rgba(255,255,255,0.1)" }}
-    >
-      {tabs.map(({ label, Icon, to }) => {
-        const on = to === active
-        return (
-          <RoundButton key={label} size={b} bg={on ? "#ffffff" : tokens.surface} label={label} onPress={to && !on ? () => navigateToTab(state.routes.find((r) => r.name === to)!.key) : undefined}>
-            <Icon size={20} color={on ? "#000" : tokens.ink} />
-          </RoundButton>
-        )
-      })}
-      <Pressable accessibilityRole="button" accessibilityLabel="Speak" style={{ height: b }} className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full bg-lime active:opacity-85">
-        <Text weight="medium" className="text-base text-black">Speak</Text>
-        <MicIcon size={18} color="#000" />
+    <Animated.View pointerEvents={hidden ? "none" : "auto"} style={[{ position: "absolute", left: 12, right: 12, bottom: insets.bottom + 12, flexDirection: "row", gap: 10 }, drop]}>
+      <View className="flex-1 flex-row items-center justify-between overflow-hidden rounded-full border p-1.5" style={{ height: b + 12, borderColor: "rgba(255,255,255,0.1)" }}>
+        {/* Frosted glass, as the design's blur(20px) over rgb(20 20 20 / 55%). */}
+        <BlurView tint="dark" intensity={60} blurMethod="dimezisBlurViewSdk31Plus" blurTarget={blurTarget(active)} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} />
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(20,20,20,0.45)" }]} />
+        {tabs.map(({ label, Icon, to }) => {
+          const on = to === active
+          return (
+            <RoundButton key={label} size={b} bg={on ? "#ffffff" : tokens.surface} label={label} onPress={to && !on ? () => navigateToTab(state.routes.find((r) => r.name === to)!.key) : undefined}>
+              <Icon size={20} color={on ? "#000" : tokens.ink} />
+            </RoundButton>
+          )
+        })}
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Speak"
+        onPress={() => router.push("/speak")}
+        style={{ width: b + 12, height: b + 12, boxShadow: "0 8px 24px rgba(0,0,0,0.45)" }}
+        className="items-center justify-center rounded-full bg-lime active:opacity-85"
+      >
+        <MicIcon size={22} color="#000" />
       </Pressable>
-    </View>
     </Animated.View>
   )
 }

@@ -38,8 +38,33 @@ export type Entry = {
   voice_command_input_mode: string
 }
 
-/** A typed or spoken message from POST /api/v1/voice/text-commands/ or voice/commands/, and Khata's reply. */
-export type VoiceCommand = { id: number; chat: number | null; stage: string; transcript: string; response_text: string }
+/** Any entry, from GET /api/v1/entries/ (the Entries tab): money, stock, staff, or an undo. */
+export type AnyEntry = Omit<Entry, "kind"> & {
+  kind: EntryKind | "STOCK_IN" | "STOCK_OUT" | "ATTENDANCE" | "STAFF_ADVANCE" | "SALARY_PAID"
+  party_name: string | null
+  product_name: string | null
+  product_unit: Unit | null
+  quantity: number | null
+}
+
+/** A typed or spoken message from POST /api/v1/voice/text-commands/ or voice/commands/, and Khata's reply.
+ *  clarification: the question Khata is asking, with answers to tap; timings_ms: each pipeline step's time. */
+export type VoiceCommand = {
+  id: number
+  chat: number | null
+  stage: string
+  input_mode: "AUDIO" | "TEXT"
+  transcript: string
+  response_text: string
+  response_audio_url: string | null
+  clarification: { kind: string; options: { id: string; label: string }[]; expires_at: string } | null
+  timings_ms: Record<string, number> | null
+  created_at: string
+  updated_at: string
+}
+
+/** A Speak conversation from GET /api/v1/voice/chats/. */
+export type Chat = { id: number; title: string; last_message_at: string; message_count: number; last_stage: string | null; last_reply: string | null }
 
 /** This month's pay so far for a staff member (the same shape as GET parties/{id}/month/, less the days). */
 export type StaffDue = { days_present: number; days_in_month: number; earned: number; advances: number; salary_paid: number; carried: number; due: number }
@@ -73,7 +98,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
-    readonly details: Record<string, unknown> = {}
+    readonly details: Record<string, unknown> = {},
   ) {
     super(code)
   }

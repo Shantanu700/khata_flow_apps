@@ -1,13 +1,13 @@
 import { useMutation } from "@tanstack/react-query"
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react"
 import { Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native"
 import Animated, { FadeIn, FadeInDown, FadeOut, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { errorText } from "@/components/form"
 import { CloseIcon, MicIcon, SendIcon, StopIcon } from "@/components/icons"
-import { Skeleton, speakButton, tabButtonSize } from "@/components/screen"
+import { Skeleton, speakButton } from "@/components/screen"
 import { LEVEL_MS, levelOf, Waveform } from "@/components/waveform"
 import { Text } from "@/components/text"
 import { post, type VoiceCommand } from "@/lib/api"
@@ -20,11 +20,34 @@ const ON_LIME = "rgba(0,0,0,0.1)"
 // NativeWind classes don't reach Reanimated views, so those take plain styles.
 const ROW = { flexDirection: "row", alignItems: "center" } as const
 
-type Said = { text: string; audio?: boolean }
+export type Said = { text: string; audio?: boolean }
 
 /** The lime bar at the foot of a screen: type or speak a line for Khata, which writes it and answers above the bar.
- *  `about` is who the screen is for; a typed line that doesn't name them is sent as "<about>: <line>". */
-export function SpeakBar({ about, token, onLanded }: { about: string; token: string; onLanded: () => void }) {
+ *  `about` is who the screen is for; a typed line that doesn't name them is sent as "<about>: <line>".
+ *  The Speak screen shows the conversation itself: it passes the open `chat`, turns the bubbles off and follows
+ *  the message through onSent / onLanded / onFailed; `ref.say` sends a tapped answer. */
+export function SpeakBar({
+  about,
+  token,
+  chat: openChat,
+  bubbles = true,
+  fade = tokens.canvas,
+  onSent,
+  onLanded,
+  onFailed,
+  ref,
+}: {
+  about?: string
+  token: string
+  chat?: number | null
+  bubbles?: boolean
+  /** The ground the content fades into above the bar. */
+  fade?: string
+  onSent?: (said: Said) => void
+  onLanded: (c: VoiceCommand) => void
+  onFailed?: (message: string) => void
+  ref?: Ref<{ say: (line: string) => void }>
+}) {
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardLift()
   const mine = useSharedValue(0) // 1 while this bar's field has focus, so other fields' keyboards don't move it
@@ -47,7 +70,8 @@ export function SpeakBar({ about, token, onLanded }: { about: string; token: str
     error?: boolean
     asking?: boolean
   } | null>(null)
-  const [chat, setChat] = useState<number | null>(null)
+  const [ownChat, setChat] = useState<number | null>(null)
+  const chat = openChat !== undefined ? openChat : ownChat
 
   const send = useMutation({
     mutationFn: (body: FormData | { text: string; chat?: number }) => post<VoiceCommand>(body instanceof FormData ? "voice/commands/" : "voice/text-commands/", body, token),
@@ -59,29 +83,31 @@ export function SpeakBar({ about, token, onLanded }: { about: string; token: str
         asking: c.stage === "NEEDS_CLARIFICATION",
         error: c.stage === "FAILED",
       })
-      onLanded()
+      onLanded(c)
     },
-    onError: (e) => setReply({ text: errorText(e), error: true }),
+    onError: (e) => (setReply({ text: errorText(e), error: true }), onFailed?.(errorText(e))),
   })
   const busy = send.isPending
 
-  const sendText = () => {
-    const line = text.trim()
+  const sendText = (typed = text) => {
+    const line = typed.trim()
     if (!line || busy) return
     // An answer to Khata's question goes as it is; anything else is about this screen's person.
-    const words = reply?.asking || line.toLowerCase().includes(about.toLowerCase()) ? line : `${about}: ${line}`
-    setText("")
+    const words = !about || reply?.asking || line.toLowerCase().includes(about.toLowerCase()) ? line : `${about}: ${line}`
+    if (typed === text) setText("")
     setSaid({ text: line })
+    onSent?.({ text: line })
     setReply(null)
     send.mutate({ text: words, ...(chat && { chat }) })
   }
+  useImperativeHandle(ref, () => ({ say: sendText }))
 
   const startRecording = async () => {
-    if (!(await requestRecordingPermissionsAsync()).granted)
-      return setReply({
-        text: "Allow the microphone for KhataFlow in your phone's settings to speak.",
-        error: true,
-      })
+    if (!(await requestRecordingPermissionsAsync()).granted) {
+      const text = "Allow the microphone for KhataFlow in your phone's settings to speak."
+      onFailed?.(text)
+      return setReply({ text, error: true })
+    }
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true })
     await recorder.prepareToRecordAsync()
     recorder.record()
@@ -103,6 +129,8 @@ export function SpeakBar({ about, token, onLanded }: { about: string; token: str
     clearInterval(sampler.current)
     setRecording(false)
     await recorder.stop()
+    // Back to playback, or iOS keeps replies on the earpiece.
+    setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {})
     if (!keep || !recorder.uri) return
     const form = new FormData()
     // React Native uploads a { uri, name, type } part straight from the file.
@@ -113,6 +141,7 @@ export function SpeakBar({ about, token, onLanded }: { about: string; token: str
     } as unknown as Blob)
     if (chat) form.append("chat", String(chat))
     setSaid({ text: "", audio: true })
+    onSent?.({ text: "", audio: true })
     send.mutate(form)
   }
 
@@ -127,10 +156,10 @@ export function SpeakBar({ about, token, onLanded }: { about: string; token: str
     ],
   }))
 
-  // Opening the screen, the tab bar's Speak button grows into this bar: its spot and size to the bar's, on the
-  // morph curve, the word "Speak" giving way to the mic, the field and send.
+  // Opening the screen, the floating Speak button grows into this bar: its spot and size to the bar's, on the
+  // morph curve, its mic giving way to the bar's mic, field and send.
   const width = useWindowDimensions().width
-  const from = speakButton(tabButtonSize(width))
+  const from = speakButton(width)
   const grow = useSharedValue(0)
   useEffect(() => {
     grow.value = withTiming(1, MORPH)
@@ -161,7 +190,7 @@ export function SpeakBar({ about, token, onLanded }: { about: string; token: str
         lifted,
       ]}
     >
-      {(said || reply) && (
+      {bubbles && (said || reply) && (
         <Animated.View entering={FadeInDown.duration(ENTER.duration).easing(ENTER.easing)} exiting={FadeOut.duration(FADE)} style={{ marginBottom: 10, gap: 8 }}>
           {said && (
             <View className="max-w-[85%] flex-row items-center gap-2 self-start rounded-[20px] bg-raised px-3.5 py-2.5">
@@ -193,13 +222,10 @@ export function SpeakBar({ about, token, onLanded }: { about: string; token: str
       )}
 
       {/* The design's fade: the list sinks into the canvas behind the bar. */}
-      <Animated.View style={[{ boxShadow: `0 -20px 40px ${tokens.canvas}`, borderRadius: 999 }, pill]}>
+      <Animated.View style={[{ boxShadow: `0 -20px 40px ${fade}`, borderRadius: 999 }, pill]}>
         <View className="flex-1 overflow-hidden rounded-full bg-lime">
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, ROW, { justifyContent: "center", gap: 6 }, word]}>
-            <Text weight="medium" className="text-base text-deep">
-              Speak
-            </Text>
-            <MicIcon size={18} color={tokens.deep} />
+            <MicIcon size={22} color={tokens.deep} />
           </Animated.View>
           {/* Laid out at the bar's full size from the start, pinned to the right, so the growing pill uncovers it. */}
           <Animated.View
@@ -236,16 +262,16 @@ export function SpeakBar({ about, token, onLanded }: { about: string; token: str
               </Animated.View>
             ) : (
               <TextInput
-                accessibilityLabel={`Type for ${about}`}
+                accessibilityLabel={about ? `Type for ${about}` : "Type it"}
                 value={text}
                 onChangeText={setText}
                 onFocus={() => ((mine.value = 1), keyboard.lift())}
                 onBlur={() => (mine.value = 0)}
-                onSubmitEditing={sendText}
+                onSubmitEditing={() => sendText()}
                 editable={!busy}
                 maxLength={400}
                 returnKeyType="send"
-                placeholder={busy ? "Writing it down…" : `Speak or type for ${about}…`}
+                placeholder={busy ? "Writing it down…" : about ? `Speak or type for ${about}…` : "Speak or type…"}
                 placeholderTextColor="rgba(0,0,0,0.55)"
                 className="h-full flex-1 px-1 font-sans text-base text-deep"
               />
@@ -254,7 +280,7 @@ export function SpeakBar({ about, token, onLanded }: { about: string; token: str
               accessibilityRole="button"
               accessibilityLabel="Send"
               disabled={!ready || busy}
-              onPress={recording ? () => stopRecording(true) : sendText}
+              onPress={recording ? () => stopRecording(true) : () => sendText()}
               className="size-[54px] items-center justify-center rounded-full bg-deep active:opacity-80"
             >
               <SendIcon size={20} color={tokens.lime} />

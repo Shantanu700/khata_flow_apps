@@ -26,6 +26,7 @@ export default function RootLayout() {
         {/* Fades in, so its speak bar is seen growing out of the tab bar's Speak button. */}
         <Stack.Screen name="customer/[id]/index" options={{ animation: "fade" }} />
         <Stack.Screen name="staff/[id]" options={{ animation: "fade" }} />
+        <Stack.Screen name="speak" options={{ animation: "fade" }} />
       </Stack>
     </QueryClientProvider>
   )

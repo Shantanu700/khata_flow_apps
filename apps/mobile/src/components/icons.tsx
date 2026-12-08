@@ -147,3 +147,23 @@ export const CalendarCheckIcon = (p: IconProps) => (
     <Path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4" />
   </Icon>
 )
+export const UndoIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />
+  </Icon>
+)
+export const PlayIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M7 4.5v15l12-7.5z" />
+  </Icon>
+)
+export const VolumeIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" />
+  </Icon>
+)
+export const MutedIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6" />
+  </Icon>
+)
