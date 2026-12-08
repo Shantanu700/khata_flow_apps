@@ -99,3 +99,18 @@ export const CloseIcon = (p: IconProps) => (
     <Path d="M18 6 6 18M6 6l12 12" />
   </Icon>
 )
+export const PencilIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+  </Icon>
+)
+export const SendIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
+  </Icon>
+)
+export const StopIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Rect x="6" y="6" width="12" height="12" rx="2" />
+  </Icon>
+)

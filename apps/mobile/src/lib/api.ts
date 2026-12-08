@@ -16,6 +16,24 @@ export type Summary = {
 /** A customer from GET /api/v1/parties/ (the fields the app shows). balance > 0: they owe the shop; < 0: advance. */
 export type Party = { id: number; name: string; balance: number | null; last_entry_on: string | null }
 
+export type EntryKind = "CREDIT_GIVEN" | "PAYMENT_RECEIVED" | "REVERSAL"
+
+/** A customer's ledger line from GET /api/v1/entries/?party=…; running_balance is what they owed after it
+ *  (null on undone entries and undos). */
+export type Entry = {
+  id: number
+  kind: EntryKind
+  amount: number | null
+  occurred_on: string
+  reverses: number | null
+  is_reversed: boolean
+  running_balance: number | null
+  voice_command_input_mode: string
+}
+
+/** A typed or spoken message from POST /api/v1/voice/text-commands/ or voice/commands/, and Khata's reply. */
+export type VoiceCommand = { id: number; chat: number | null; stage: string; transcript: string; response_text: string }
+
 export type Page<T> = { count: number; next?: string | null; results: T[] }
 
 export class ApiError extends Error {
@@ -31,10 +49,12 @@ export class ApiError extends Error {
 /** A call to the API; a non-2xx answer throws ApiError with the API's error code and field details. A 401 on a
  *  signed-in call means the token was revoked (signed out elsewhere), so the session ends. */
 async function request<T>(method: "GET" | "POST", path: string, body?: unknown, token?: string): Promise<T> {
+  // FormData (a recording) sets its own multipart content type.
+  const form = body instanceof FormData
   const res = await fetch(`${API_URL}/api/v1/${path}`, {
     method,
-    headers: { "content-type": "application/json", ...(token && { authorization: `Token ${token}` }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { ...(!form && { "content-type": "application/json" }), ...(token && { authorization: `Token ${token}` }) },
+    body: form ? body : body === undefined ? undefined : JSON.stringify(body),
   })
   const json = await res.json().catch(() => ({}))
   if (res.status === 401 && token) useSession.getState().set(null)

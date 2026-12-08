@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
-import { Redirect } from "expo-router"
+import { Redirect, router } from "expo-router"
 import { useEffect, useState } from "react"
 import { FlatList, Pressable, RefreshControl, View } from "react-native"
 import Animated, { FadeInDown } from "react-native-reanimated"
@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { Input } from "@/components/form"
 import { ArrowIcon, CloseIcon, PlusIcon, SearchIcon } from "@/components/icons"
 import { Notch } from "@/components/notch"
-import { Rise, RoundButton, Skeleton, usePull } from "@/components/screen"
+import { Rise, RoundButton, Signed, Skeleton, usePull } from "@/components/screen"
 import { Segmented } from "@/components/segmented"
 import { Text } from "@/components/text"
 import { get, type Page, type Party, type Summary } from "@/lib/api"
@@ -49,15 +49,7 @@ function CustomerCard({ c, max, onPress }: { c: Party; max: number; onPress?: ()
         </View>
       </Notch>
       <View className="flex-row items-end justify-between gap-3">
-        {/* As on the web: −₹ in red when they owe the shop, +₹ in green when they've paid ahead. */}
-        <Text
-          weight="light"
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          className={`shrink text-3xl leading-[34px] ${bal > 0 ? "text-red-ink" : bal < 0 ? "text-green-ink" : "text-ink"}`}
-        >
-          {bal > 0 ? `−${inr(bal)}` : bal < 0 ? `+${inr(-bal)}` : "Clear"}
-        </Text>
+        <Signed amount={bal} numberOfLines={1} adjustsFontSizeToFit className="shrink text-3xl leading-[34px]" />
         <View accessible accessibilityLabel={`${level} of 5`} className="mb-1.5 flex-row gap-1 rounded-full bg-canvas p-1">
           {HEAT.map((color, i) => (
             <View key={i} className="size-2.5 rounded-full" style={{ backgroundColor: i < level ? color : tokens.raised }} />
@@ -170,7 +162,7 @@ export default function Khata() {
         ItemSeparatorComponent={() => <View className="h-2.5" />}
         renderItem={({ item, index }) => (
           <Animated.View entering={FadeInDown.delay(index < 8 ? (index + 2) * STAGGER : 0).duration(ENTER.duration).easing(ENTER.easing)}>
-            <CustomerCard c={item} max={max} />
+            <CustomerCard c={item} max={max} onPress={() => router.push({ pathname: "/customer/[id]", params: { id: item.id } })} />
           </Animated.View>
         )}
         ListEmptyComponent={

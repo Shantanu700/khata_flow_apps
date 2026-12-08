@@ -1,11 +1,12 @@
 import type { BottomTabBarProps } from "expo-router/js-tabs"
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import { Pressable, useWindowDimensions, View, type ViewStyle } from "react-native"
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { BookIcon, BoxIcon, HomeIcon, ListIcon, MicIcon, UsersIcon } from "@/components/icons"
 import { Text } from "@/components/text"
+import { signed } from "@/lib/format"
 import { ENTER, MORPH, STAGGER } from "@/lib/motion"
 import tokens from "../../tokens"
 
@@ -28,12 +29,17 @@ export function RoundButton({ size, bg, label, onPress, children }: { size: numb
 
 export const Dot = ({ color }: { color: string }) => <View className="size-2 rounded-full" style={{ backgroundColor: color }} />
 
+/** Where the tab bar's Speak button sits, from the bar's own layout below: 12 from the screen edges, a 1px border and
+ *  6 padding, then five round buttons 4 apart. Screens that open with a speak bar grow it out of this spot. */
+export const speakButton = (b: number) => ({ left: 12 + 7 + 5 * (b + 4), right: 12 + 7, bottom: 6, height: b })
+export const tabButtonSize = (width: number) => (width < 380 ? 44 : 50)
+
 /** The bottom bar: the five screens, then Speak. Stock, Staff, Entries and Speak light up as they're built. */
 export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets()
   const active = state.routes[state.index].name
   // Below 380dp the round buttons shrink so Speak keeps its word and mic.
-  const b = useWindowDimensions().width < 380 ? 44 : 50
+  const b = tabButtonSize(useWindowDimensions().width)
   const tabs: { label: string; Icon: typeof HomeIcon; to?: string }[] = [
     { label: "Home", Icon: HomeIcon, to: "home" },
     { label: "Ledger", Icon: BookIcon, to: "khata" },
@@ -59,6 +65,16 @@ export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
         <MicIcon size={18} color="#000" />
       </Pressable>
     </View>
+  )
+}
+
+/** A balance as the web shows it: −₹ in red-ink when they owe, +₹ in green-ink when paid ahead, "Clear" at zero. */
+export function Signed({ amount, className, ...props }: ComponentProps<typeof Text> & { amount: number }) {
+  const tone = amount > 0 ? "text-red-ink" : amount < 0 ? "text-green-ink" : "text-ink"
+  return (
+    <Text weight="light" {...props} className={`${tone} ${className ?? ""}`}>
+      {amount === 0 ? "Clear" : signed(amount)}
+    </Text>
   )
 }
 

@@ -22,7 +22,10 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: tokens.canvas } }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: tokens.canvas } }}>
+        {/* Fades in, so its speak bar is seen growing out of the tab bar's Speak button. */}
+        <Stack.Screen name="customer/[id]/index" options={{ animation: "fade" }} />
+      </Stack>
     </QueryClientProvider>
   )
 }

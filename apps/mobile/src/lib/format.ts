@@ -24,3 +24,17 @@ export function lastLabel(iso: string | null | undefined, today = new Date()): s
   const ago = daysAgo(iso, today)
   return ago === 0 ? "Last entry today" : ago === 1 ? "Last entry yesterday" : `Last entry ${ago} days ago`
 }
+
+/** A balance as the web shows it: −₹ when they owe the shop, +₹ when they've paid ahead. */
+export const signed = (n: number) => (n > 0 ? `−${inr(n)}` : n < 0 ? `+${inr(-n)}` : inr(0))
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+/** "Today", "Yesterday", else "5 Dec" (the API's day.* copy, then a short date). */
+export function dayLabel(iso: string, today = new Date()): string {
+  const ago = daysAgo(iso, today)
+  if (ago === 0) return "Today"
+  if (ago === 1) return "Yesterday"
+  const [, m, d] = iso.split("-").map(Number)
+  return `${d} ${MONTHS[m - 1]}`
+}
