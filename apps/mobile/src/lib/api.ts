@@ -13,6 +13,11 @@ export type Summary = {
   low_stock: { id: number; name: string }[]
 }
 
+/** A customer from GET /api/v1/parties/ (the fields the app shows). balance > 0: they owe the shop; < 0: advance. */
+export type Party = { id: number; name: string; balance: number | null; last_entry_on: string | null }
+
+export type Page<T> = { count: number; next?: string | null; results: T[] }
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

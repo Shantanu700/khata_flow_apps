@@ -1,70 +1,21 @@
 import { useQuery } from "@tanstack/react-query"
 import { Redirect, router } from "expo-router"
-import type { ReactNode } from "react"
-import { Alert, Pressable, RefreshControl, ScrollView, useWindowDimensions, View, type ViewStyle } from "react-native"
-import Animated, { FadeInDown } from "react-native-reanimated"
+import { Alert, Pressable, RefreshControl, ScrollView, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg"
 
-import { ArrowIcon, BellIcon, BookIcon, BoxIcon, CalendarIcon, HomeIcon, ListIcon, MicIcon, UsersIcon, WarningIcon } from "@/components/icons"
+import { ArrowIcon, BellIcon, BookIcon, CalendarIcon, WarningIcon } from "@/components/icons"
 import { Logo } from "@/components/logo"
+import { Dot, Rise, RoundButton, Skeleton } from "@/components/screen"
 import { Text } from "@/components/text"
 import { get, post, type Summary } from "@/lib/api"
 import { inr, initials } from "@/lib/format"
-import { ENTER, STAGGER } from "@/lib/motion"
 import { useSession } from "@/lib/session"
-import tokens from "../../tokens"
+import tokens from "../../../tokens"
 
-/** Blocks rise in one after another (the web's entrance: 0.6s power3.out, 40ms apart). */
-function Rise({ i, style, children }: { i: number; style?: ViewStyle; children: ReactNode }) {
-  return (
-    <Animated.View style={style} entering={FadeInDown.delay(i * STAGGER).duration(ENTER.duration).easing(ENTER.easing)}>
-      {children}
-    </Animated.View>
-  )
-}
-
-function RoundButton({ size, bg, label, onPress, children }: { size: number; bg: string; label: string; onPress?: () => void; children: ReactNode }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ width: size, height: size, backgroundColor: bg }} className="items-center justify-center rounded-full active:opacity-80">
-      {children}
-    </Pressable>
-  )
-}
-
-const Dot = ({ color }: { color: string }) => <View className="size-2 rounded-full" style={{ backgroundColor: color }} />
-
-/** The bottom bar: the five screens, then Speak. Only Home exists so far; the rest light up as they're built. */
-function TabBar() {
-  const insets = useSafeAreaInsets()
-  // Below 380dp the round buttons shrink so Speak keeps its word and mic.
-  const b = useWindowDimensions().width < 380 ? 44 : 50
-  const tabs = [
-    { label: "Ledger", Icon: BookIcon },
-    { label: "Stock", Icon: BoxIcon },
-    { label: "Staff", Icon: UsersIcon },
-    { label: "Entries", Icon: ListIcon },
-  ]
-  return (
-    <View
-      className="absolute left-3 right-3 flex-row items-center gap-1 rounded-full border p-1.5"
-      style={{ bottom: insets.bottom + 12, height: b + 12, backgroundColor: "rgba(20,20,20,0.94)", borderColor: "rgba(255,255,255,0.1)" }}
-    >
-      <RoundButton size={b} bg="#ffffff" label="Home">
-        <HomeIcon size={20} color="#000" />
-      </RoundButton>
-      {tabs.map(({ label, Icon }) => (
-        <RoundButton key={label} size={b} bg={tokens.surface} label={label}>
-          <Icon size={20} />
-        </RoundButton>
-      ))}
-      <Pressable accessibilityRole="button" accessibilityLabel="Speak" style={{ height: b }} className="flex-1 flex-row items-center justify-center gap-1.5 rounded-full bg-lime active:opacity-85">
-        <Text weight="medium" className="text-base text-black">Speak</Text>
-        <MicIcon size={18} color="#000" />
-      </Pressable>
-    </View>
-  )
-}
+// Placeholder tints that read on the light (lime, paper) and dark cards.
+const ON_LIGHT = "rgba(0,0,0,0.12)"
+const ON_DARK = "rgba(255,255,255,0.1)"
 
 export default function Home() {
   const insets = useSafeAreaInsets()
@@ -74,7 +25,6 @@ export default function Home() {
   if (!session) return <Redirect href="/" />
 
   const s = summary.data
-  const money = (n: number | undefined) => (n === undefined ? "₹…" : inr(n))
   const low = s?.low_stock ?? []
   const firstName = session.shop.name.trim().split(/\s+/)[0]
 
@@ -129,10 +79,21 @@ export default function Home() {
           <Rise i={2} style={{ zIndex: 3 }}>
             <View className="flex-row justify-between gap-3 rounded-[32px] bg-lime px-6 pb-10 pt-[22px]">
               <View className="shrink gap-1.5">
-                <Text weight="light" adjustsFontSizeToFit numberOfLines={1} className="text-[52px] leading-[54px] tracking-[-1px] text-black">{money(s?.total_outstanding)}</Text>
-                <Text className="text-base leading-[21px] text-black">Total due{"\n"}from {s ? `${s.owing_count} ${s.owing_count === 1 ? "person" : "people"}` : "…"}</Text>
+                {s ? (
+                  <Text weight="light" adjustsFontSizeToFit numberOfLines={1} className="text-[52px] leading-[54px] tracking-[-1px] text-black">{inr(s.total_outstanding)}</Text>
+                ) : (
+                  <Skeleton width={150} height={42} radius={14} color={ON_LIGHT} style={{ marginVertical: 6 }} />
+                )}
+                <View>
+                  <Text className="text-base leading-[21px] text-black">Total due</Text>
+                  {s ? (
+                    <Text className="text-base leading-[21px] text-black">from {s.owing_count} {s.owing_count === 1 ? "person" : "people"}</Text>
+                  ) : (
+                    <Skeleton width={96} height={14} color={ON_LIGHT} style={{ marginVertical: 3.5 }} />
+                  )}
+                </View>
               </View>
-              <RoundButton size={64} bg="#ffffff" label="Open ledger">
+              <RoundButton size={64} bg="#ffffff" label="Open ledger" onPress={() => router.navigate("/khata")}>
                 <ArrowIcon size={22} color="#000" />
               </RoundButton>
             </View>
@@ -140,7 +101,7 @@ export default function Home() {
           <Rise i={3} style={{ zIndex: 2, marginTop: -24 }}>
             <View className="flex-row justify-between gap-3 rounded-[32px] bg-paper px-6 pb-10 pt-6">
               <View className="shrink gap-1.5">
-                <Text weight="light" className="text-[40px] leading-[42px] text-black">{money(s?.week_credit)}</Text>
+                {s ? <Text weight="light" className="text-[40px] leading-[42px] text-black">{inr(s.week_credit)}</Text> : <Skeleton width={110} height={32} radius={12} color={ON_LIGHT} style={{ marginVertical: 5 }} />}
                 <View className="flex-row items-center gap-2">
                   <Dot color={tokens["chart-udhaar"]} />
                   <Text className="text-[15px] text-black">Credit · 7 days</Text>
@@ -164,7 +125,7 @@ export default function Home() {
               </Svg>
               <View className="flex-row justify-between gap-3 px-6 pb-6 pt-[26px]">
                 <View className="shrink gap-1.5">
-                  <Text weight="light" className="text-[40px] leading-[42px] text-ink">{money(s?.week_payment)}</Text>
+                  {s ? <Text weight="light" className="text-[40px] leading-[42px] text-ink">{inr(s.week_payment)}</Text> : <Skeleton width={110} height={32} radius={12} color={ON_DARK} style={{ marginVertical: 5 }} />}
                   <View className="flex-row items-center gap-2">
                     <Dot color={tokens["chart-vasooli"]} />
                     <Text className="text-[15px] text-ink-muted">Received · 7 days</Text>
@@ -181,16 +142,21 @@ export default function Home() {
         <Rise i={5}>
           <View className="flex-row items-center gap-2.5 rounded-full bg-surface py-2 pl-[18px] pr-2">
             <WarningIcon size={18} color={low.length ? tokens.red : tokens["ink-muted"]} />
-            <Text numberOfLines={2} className="flex-1 text-[15px] text-ink">
-              {!s ? "Checking stock…" : low.length ? `${low.length} items low: ${low.map((p) => p.name).join(", ")}` : "All items are above their limit."}
-            </Text>
+            {s ? (
+              <Text numberOfLines={2} className="flex-1 text-[15px] text-ink">
+                {low.length ? `${low.length} items low: ${low.map((p) => p.name).join(", ")}` : "All items are above their limit."}
+              </Text>
+            ) : (
+              <View className="flex-1">
+                <Skeleton width="80%" height={12} />
+              </View>
+            )}
             <RoundButton size={40} bg={tokens.raised} label="Open stock">
               <ArrowIcon size={16} />
             </RoundButton>
           </View>
         </Rise>
       </ScrollView>
-      <TabBar />
     </View>
   )
 }

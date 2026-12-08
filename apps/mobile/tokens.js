@@ -13,6 +13,7 @@ module.exports = {
   cyan: "#66ffed",
   red: "#ef4949",
   "red-ink": "#ffb3b3",
+  "green-ink": "#69ff67", // = heat-5, as on the web
   "danger-soft": "#fe9695",
   "logo-disc": "#0b0b0b",
   "heat-1": "#fe9695",

@@ -83,3 +83,19 @@ export const WarningIcon = (p: IconProps) => (
     <Path d="M12 3 2 21h20zM12 10v5M12 18h.01" />
   </Icon>
 )
+export const SearchIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Circle cx="11" cy="11" r="7" />
+    <Path d="m20 20-3.5-3.5" />
+  </Icon>
+)
+export const PlusIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M12 5v14M5 12h14" />
+  </Icon>
+)
+export const CloseIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M18 6 6 18M6 6l12 12" />
+  </Icon>
+)
