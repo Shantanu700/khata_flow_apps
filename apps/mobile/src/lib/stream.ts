@@ -13,7 +13,9 @@ export async function sendCommand(path: string, body: FormData | object, token: 
   const res = await fetch(`${API_URL}/api/v1/${path}?progress=1`, {
     method: "POST",
     signal,
-    headers: { ...(!form && { "content-type": "application/json" }), authorization: `Token ${token}` },
+    // Uncompressed: Cloudflare brotli-compresses when asked (expo/fetch on Android asks), which holds the lines back
+    // until the end, so every step would arrive at once with the reply.
+    headers: { ...(!form && { "content-type": "application/json" }), authorization: `Token ${token}`, "accept-encoding": "identity" },
     body: form ? body : JSON.stringify(body),
   })
   if (!res.ok || !res.body) {

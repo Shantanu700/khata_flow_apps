@@ -70,10 +70,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, [code, strings.data])
   // React Compiler caches helper calls like lastLabel(date) by their arguments, unaware they read the language, so a
-  // label made before the words arrived would stay English. Remounting below on each new set of words clears that.
+  // label made before the words arrived would stay English. Remounting below when the language changes or its words
+  // first arrive clears that; not on refetches (screens invalidate every query after a write).
   return (
     <I18nContext value={value}>
-      <Fragment key={`${code}|${strings.dataUpdatedAt}`}>{children}</Fragment>
+      <Fragment key={`${code}|${!!strings.data}`}>{children}</Fragment>
     </I18nContext>
   )
 }
