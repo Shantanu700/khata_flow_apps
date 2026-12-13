@@ -4,6 +4,6 @@
   "workspaces": ["apps/*"],
   "scripts": {
     "web": "bun --filter web dev:api",
-    "mobile": "bun --filter mobile start"
+    "mobile": "cd apps/mobile && bun run start"
   }
 }

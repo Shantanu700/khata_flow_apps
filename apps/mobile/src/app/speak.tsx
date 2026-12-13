@@ -302,6 +302,7 @@ export default function Speak() {
   // undefined until the chat list arrives: then the newest chat, or none (the first message starts one).
   const [openId, setOpenId] = useState<number | null | undefined>(undefined)
   const [pending, setPending] = useState<Said | null>(null)
+  const [listening, setListening] = useState<string | null>(null)
   const [landed, setLanded] = useState<VoiceCommand | null>(null)
   const [error, setError] = useState("")
   const [ticks, setTicks] = useState<Ticks>({})
@@ -341,7 +342,7 @@ export default function Speak() {
   // Follow the conversation to its newest line (not when earlier messages load above).
   useEffect(() => {
     follow.current = true
-  }, [lastId, pending, error, openId, ticks, cancelled])
+  }, [lastId, pending, listening, error, openId, ticks, cancelled])
 
   const openChat = (id: number | null) => {
     if (busy) return
@@ -403,11 +404,12 @@ export default function Speak() {
               <Skeleton width="100%" height={120} color={tokens.surface} radius={24} />
             </View>
           ) : (
-            thread.length === 0 && !pending && <Greeting />
+            thread.length === 0 && !pending && listening === null && <Greeting />
           )}
           {thread.map((m) => (
             <Message key={m.id} m={m} open={m.id === lastId && !busy} when={when(m.created_at)} onAnswer={(label) => bar.current?.say(label)} onPlay={() => audio.play(m)} />
           ))}
+          {listening !== null && <UserBubble said={{ text: listening, audio: true }} />}
           {pending && <UserBubble said={pending} />}
           {pending && <Working ticks={ticks} audio={!!pending.audio} onCancel={() => bar.current?.cancel()} />}
           {cancelled && (
@@ -431,6 +433,7 @@ export default function Speak() {
         bubbles={false}
         fade={tokens.deep}
         onSent={(s) => (setPending(s), setTicks({}), setError(""), setCancelled(false), audio.stop())}
+        onListening={setListening}
         onProgress={setTicks}
         onCancelled={() => (setPending(null), setCancelled(true))}
         onFailed={(message) => (setPending(null), setError(message))}

@@ -9,9 +9,6 @@ const PITCH = 7
 const FADE = 0.3
 export const LEVEL_MS = 60
 
-/** A recorder's metering (dB, 0 = loudest) as 0–1, scaled as the web scales the mic's RMS. */
-export const levelOf = (db: number | undefined) => (db === undefined ? 0 : Math.min(1, 10 ** (db / 20) * 5))
-
 /** The microphone's loudness as bars, newest at the right edge, flowing left and fading out. */
 export function Waveform({ levels, color, height = 28 }: { levels: number[]; color: string; height?: number }) {
   const [width, setWidth] = useState(0)

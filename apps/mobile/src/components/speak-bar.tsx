@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio"
+import { requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio"
 import { File } from "expo-file-system"
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react"
 import { Alert, Platform, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native"
@@ -9,11 +9,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { errorText } from "@/components/form"
 import { CheckIcon, CloseIcon, MicIcon, SendIcon, StopIcon } from "@/components/icons"
 import { Skeleton, speakButton } from "@/components/screen"
-import { LEVEL_MS, levelOf, Waveform } from "@/components/waveform"
+import { Waveform } from "@/components/waveform"
 import { Text } from "@/components/text"
 import { post, type VoiceCommand } from "@/lib/api"
 import { tr, useI18n, useLanguages } from "@/lib/i18n"
 import { useKeyboardLift } from "@/lib/keyboard"
+import { useLiveMic } from "@/lib/live-mic"
 import { ENTER, FADE, MORPH } from "@/lib/motion"
 import { sendCommand } from "@/lib/stream"
 import tokens from "../../tokens"
@@ -96,6 +97,7 @@ export function SpeakBar({
   onFailed,
   onProgress,
   onCancelled,
+  onListening,
   ref,
 }: {
   about?: string
@@ -111,6 +113,8 @@ export function SpeakBar({
   onProgress?: (ticks: Ticks) => void
   /** The message in flight was cancelled; the server reverses whatever it wrote. */
   onCancelled?: () => void
+  /** The words heard so far while recording ("" at the start), then null once it stops. */
+  onListening?: (heard: string | null) => void
   ref?: Ref<{ say: (line: string) => void; cancel: () => void }>
 }) {
   const qc = useQueryClient()
@@ -139,17 +143,10 @@ export function SpeakBar({
     ])
   }
   const mine = useSharedValue(0) // 1 while this bar's field has focus, so other fields' keyboards don't move it
-  const recorder = useAudioRecorder({
-    ...RecordingPresets.HIGH_QUALITY,
-    isMeteringEnabled: true,
-  })
+  const mic = useLiveMic(token)
+  const { levels, elapsed } = mic
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const sampler = useRef<ReturnType<typeof setInterval>>(undefined)
-  // Loudness every LEVEL_MS while recording, for the waveform; the last 80 are plenty for the bar's width.
-  const [levels, setLevels] = useState<number[]>([])
-  const [elapsed, setElapsed] = useState(0)
-  // Leaving the screen mid-recording: stop sampling a recorder that is being released.
-  useEffect(() => () => (clearTimeout(timer.current), clearInterval(sampler.current)), [])
+  useEffect(() => () => clearTimeout(timer.current), [])
   const [text, setText] = useState("")
   const [recording, setRecording] = useState(false)
   const [said, setSaid] = useState<Said | null>(null)
@@ -252,36 +249,45 @@ export function SpeakBar({
       return setReply({ text, error: true })
     }
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true })
-    await recorder.prepareToRecordAsync()
-    recorder.record()
-    setLevels([])
-    setElapsed(0)
-    sampler.current = setInterval(() => {
-      const status = recorder.getStatus()
-      setLevels((v) => [...v.slice(-79), levelOf(status.metering)])
-      setElapsed(Math.floor(status.durationMillis / 1000))
-    }, LEVEL_MS)
+    try {
+      // Four seconds of silence sends what was said, or drops a recording where nothing was.
+      await mic.start(code, (heard) => void stopRecording(heard))
+    } catch {
+      setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {})
+      return setReply({ text: tr("error.generic"), error: true })
+    }
     setRecording(true)
     setReply(null)
-    setSaid(null)
+    setSaid({ text: "", audio: true })
+    onListening?.("")
     timer.current = setTimeout(() => stopRecording(true), LIMIT_MS)
   }
 
+  // The live words as they come in, in the bar's bubble and on the Speak screen.
+  const heard = mic.phrases.join(" ")
+  useEffect(() => {
+    if (!recording || !heard) return
+    setSaid({ text: heard, audio: true })
+    onListening?.(heard)
+  }, [heard, recording])
+
   const stopRecording = async (keep: boolean) => {
+    // The silence check, the time limit and the stop button can all end one recording; only the first counts.
+    if (!mic.on()) return
     clearTimeout(timer.current)
-    clearInterval(sampler.current)
     setRecording(false)
-    await recorder.stop()
+    const uri = await mic.stop()
     // Back to playback, or iOS keeps replies on the earpiece.
     setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {})
-    if (!keep || !recorder.uri) return
+    onListening?.(null)
+    if (!keep || !uri) return setSaid(null)
     const form = new FormData()
-    // expo/fetch uploads a file it can read the bytes of (not a { uri } part); on the web the recording is a blob URL.
-    if (Platform.OS === "web") form.append("audio", await (await fetch(recorder.uri)).blob(), "speech.webm")
-    else form.append("audio", new File(recorder.uri))
+    // expo/fetch uploads a file it can read the bytes of, not a { uri } part.
+    form.append("audio", new File(uri))
     if (chat) form.append("chat", String(chat))
-    setSaid({ text: "", audio: true })
-    onSent?.({ text: "", audio: true })
+    const said = { text: mic.text(), audio: true }
+    setSaid(said)
+    onSent?.(said)
     send(form)
   }
 
