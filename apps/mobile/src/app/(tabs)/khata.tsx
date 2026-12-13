@@ -174,11 +174,12 @@ export default function Khata() {
 
   return (
     <View className="flex-1 bg-canvas">
+      {/* The title, search and filters stay put; only the cards scroll. */}
+      <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 16 }}>{header}</View>
       <FlatList
         data={rows}
         // A new filter or search makes new keys, so its cards rise in afresh.
         keyExtractor={(c) => `${show}|${q}|${c.id}`}
-        ListHeaderComponent={header}
         ItemSeparatorComponent={() => <View className="h-2.5" />}
         renderItem={({ item, index }) => (
           <Animated.View
@@ -214,7 +215,7 @@ export default function Khata() {
         onEndReached={() => list.hasNextPage && !list.isFetchingNextPage && list.fetchNextPage()}
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: insets.bottom + 100, paddingHorizontal: 16 }}
+        contentContainerStyle={{ paddingTop: 2, paddingBottom: insets.bottom + 100, paddingHorizontal: 16 }}
         refreshControl={<RefreshControl {...pull} />}
       />
       <Sheet open={sheetOpen} onClose={closeSheet}>

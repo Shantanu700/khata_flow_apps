@@ -360,33 +360,26 @@ export default function Speak() {
 
   if (!token) return <Redirect href="/" />
 
-  const title = chatRows.find((c) => c.id === openId)?.title
   const loading = openId === undefined || (!!openId && messages.isPending)
   return (
     <View className="flex-1 bg-paper">
       <StatusBar style="dark" />
-      <View className="flex-row items-center justify-between px-4" style={{ paddingTop: insets.top + 10 }}>
+      <View className="flex-row items-center gap-2 px-4" style={{ paddingTop: insets.top + 10 }}>
         <RoundButton size={56} bg="#ffffff" label={tr("nav.back")} onPress={() => (audio.stop(), router.back())}>
           <BackIcon size={20} color="#000" />
         </RoundButton>
-        <Text className="text-[22px] text-black">{tr("screen.bolo.title")}</Text>
+        <Text numberOfLines={1} className="flex-1 text-center text-[22px] text-black">
+          {tr("screen.bolo.title")}
+        </Text>
+        <RoundButton size={56} bg="#ffffff" label={tr("bolo.chatsTitle")} onPress={() => busy || setSheetOpen(true)}>
+          <ListIcon size={20} color="#000" />
+        </RoundButton>
         <RoundButton size={56} bg="#ffffff" label={muted ? tr("bolo.unmute") : tr("bolo.mute")} onPress={() => (muted || audio.stop(), toggle())}>
           {muted ? <MutedIcon size={20} color="#000" /> : <VolumeIcon size={20} color="#000" />}
         </RoundButton>
       </View>
 
-      <View className="mt-[18px] flex-1 rounded-t-[32px] bg-deep px-5 pt-6">
-        <View className="flex-row items-center gap-3">
-          <View className="flex-1 gap-0.5">
-            <Text className="text-xl leading-[25px] text-ink">{tr("screen.bolo.title")}</Text>
-            <Text numberOfLines={1} className="text-sm text-ink-muted">
-              {title || tr("bolo.sub")}
-            </Text>
-          </View>
-          <RoundButton size={44} bg={tokens.surface} label={tr("bolo.chatsTitle")} onPress={() => busy || setSheetOpen(true)}>
-            <ListIcon size={18} />
-          </RoundButton>
-        </View>
+      <View className="mt-[18px] flex-1 rounded-t-[32px] bg-deep px-5 pt-2">
         <ScrollView
           ref={scroller}
           className="-mx-5"

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import * as SecureStore from "expo-secure-store"
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
+import { createContext, Fragment, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 
 import { API_URL, put, type Session } from "@/lib/api"
 import EN from "@/lib/en-IN.json"
@@ -69,7 +69,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       },
     }
   }, [code, strings.data])
-  return <I18nContext value={value}>{children}</I18nContext>
+  // React Compiler caches helper calls like lastLabel(date) by their arguments, unaware they read the language, so a
+  // label made before the words arrived would stay English. Remounting below on each new set of words clears that.
+  return (
+    <I18nContext value={value}>
+      <Fragment key={`${code}|${strings.dataUpdatedAt}`}>{children}</Fragment>
+    </I18nContext>
+  )
 }
 
 export const useI18n = () => useContext(I18nContext)
