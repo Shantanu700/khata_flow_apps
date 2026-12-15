@@ -56,7 +56,7 @@ data, not a real shop's.
 | **Search (⌘K)** | **Change language** |
 | <img src="docs/screenshots/web/search.png" width="420"> | <img src="docs/screenshots/web/language.png" width="420"> |
 | **Log in** | **Register** |
-| <img src="docs/screenshots/web/login.png" width="420"> | <img src="docs/screenshots/web/register.png" width="420"> |
+| <img src="docs/screenshots/web/log-in.png" width="420"> | <img src="docs/screenshots/web/register.png" width="420"> |
 
 ## Get the code
 
