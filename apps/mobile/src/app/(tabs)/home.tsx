@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
-import type { ReactNode } from "react"
+import { useCallback, useState, type ReactNode } from "react"
 import { Redirect, router } from "expo-router"
 import { Pressable, RefreshControl, ScrollView, View } from "react-native"
+import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg"
 
@@ -10,17 +11,23 @@ import { ArrowIcon, BookIcon, CalendarIcon, WarningIcon } from "@/components/ico
 import { Logo } from "@/components/logo"
 import { Face, shopPhoto } from "@/components/photo"
 import { Dot, Rise, RoundButton, Skeleton, usePull } from "@/components/screen"
+import { SearchBar, SearchView } from "@/components/search"
 import { Text } from "@/components/text"
 import { get, type AnyEntry, type Page, type Party, type Summary } from "@/lib/api"
 import { KIND, amountOf } from "@/lib/entry"
 import { dayLabel, inr, initials, lastLabel } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
+import { SLIDE } from "@/lib/motion"
 import { useSession } from "@/lib/session"
 import tokens from "../../../tokens"
 
 // Placeholder tints that read on the light (lime, paper) and dark cards.
 const ON_LIGHT = "rgba(0,0,0,0.12)"
 const ON_DARK = "rgba(255,255,255,0.1)"
+// The pinned header: the logo row (52 + 12 under it) slides away on scroll down, the search bar (48) stays.
+const HIDE = 64
+const HEADER = HIDE + 48 + 12
+
 const HEAT = [tokens["heat-5"], tokens["heat-4"], tokens["heat-3"], tokens["heat-2"], tokens["heat-1"]]
 
 /** The summary's parts beyond the top cards (the full shape: apps/web/lib/client/types.gen.ts). */
@@ -197,6 +204,28 @@ export default function Home() {
     enabled: !!token,
   })
   const pull = usePull(() => Promise.all([summary.refetch(), top.refetch()]))
+  const [searching, setSearching] = useState(false)
+  const closeSearch = useCallback(() => setSearching(false), [])
+
+  // How far the logo row has slid up: follows each scroll step, back to 0 at the top, and settles fully shown or
+  // fully hidden once the finger lifts.
+  const shift = useSharedValue(0)
+  const lastY = useSharedValue(0)
+  const settle = () => {
+    "worklet"
+    shift.value = withTiming(shift.value > HIDE / 2 && lastY.value > HIDE ? HIDE : 0, SLIDE)
+  }
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      const y = e.contentOffset.y
+      shift.value = y <= 0 ? 0 : Math.min(HIDE, Math.max(0, shift.value + y - lastY.value))
+      lastY.value = y
+    },
+    onEndDrag: settle,
+    onMomentumEnd: settle,
+  })
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateY: -shift.value }] }))
+  const fade = useAnimatedStyle(() => ({ opacity: 1 - shift.value / HIDE }))
   if (!session) return <Redirect href="/" />
 
   const s = summary.data
@@ -205,24 +234,12 @@ export default function Home() {
 
   return (
     <View className="flex-1 bg-canvas">
-      <ScrollView contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: insets.bottom + 100, paddingHorizontal: 16, gap: 22 }} refreshControl={<RefreshControl {...pull} />}>
-        <Rise i={0}>
-          <View className="flex-row items-center justify-between">
-            <Logo />
-            <View className="flex-row items-center gap-2">
-              <RoundButton size={52} bg={tokens.paper} label={t("nav.profile")} onPress={() => router.push("/profile")}>
-                {shopPhoto(session) ? (
-                  <Face name={session.shop.name} src={shopPhoto(session)} size={52} token={session.token} bg={tokens.paper} />
-                ) : (
-                  <Text weight="semibold" className="text-[15px] text-black">
-                    {initials(session.shop.name)}
-                  </Text>
-                )}
-              </RoundButton>
-            </View>
-          </View>
-        </Rise>
-
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ paddingTop: insets.top + 10 + HEADER + 10, paddingBottom: insets.bottom + 100, paddingHorizontal: 16, gap: 22 }}
+        refreshControl={<RefreshControl {...pull} progressViewOffset={insets.top + 10 + HEADER} />}
+      >
         <Rise i={1}>
           <Text weight="light" className="text-[34px] leading-[39px] tracking-[-0.34px] text-ink">
             {t("dash.hello", { name: firstName })}
@@ -343,7 +360,29 @@ export default function Home() {
         <Rise i={9}>
           <TopDebtors rows={top.data?.results} total={s?.customer_count} />
         </Rise>
-      </ScrollView>
+      </Animated.ScrollView>
+      {/* Pinned over the cards; the strip above it hides the logo row as it slides up under the clock. */}
+      <Animated.View style={[{ position: "absolute", top: 0, left: 0, right: 0, paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: tokens.canvas }, slide]}>
+        <Rise i={0}>
+          <Animated.View style={[{ height: 52, marginBottom: 12 }, fade]} className="flex-row items-center justify-between">
+            <Logo />
+            <View className="flex-row items-center gap-2">
+              <RoundButton size={52} bg={tokens.paper} label={t("nav.profile")} onPress={() => router.push("/profile")}>
+                {shopPhoto(session) ? (
+                  <Face name={session.shop.name} src={shopPhoto(session)} size={52} token={session.token} bg={tokens.paper} />
+                ) : (
+                  <Text weight="semibold" className="text-[15px] text-black">
+                    {initials(session.shop.name)}
+                  </Text>
+                )}
+              </RoundButton>
+            </View>
+          </Animated.View>
+          <SearchBar onOpen={() => setSearching(true)} />
+        </Rise>
+      </Animated.View>
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top + 10, backgroundColor: tokens.canvas }} />
+      <SearchView open={searching} onClose={closeSearch} />
     </View>
   )
 }
