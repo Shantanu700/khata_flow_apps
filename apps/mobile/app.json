@@ -2,7 +2,7 @@
   "expo": {
     "name": "KhataFlow",
     "slug": "khataflow",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "khataflow",
@@ -19,7 +19,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.khataflow.app",
-      "versionCode": 3
+      "versionCode": 4
     },
     "web": {
       "output": "server",
