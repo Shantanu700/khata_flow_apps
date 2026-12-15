@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { createContext, useEffect, useState, type ReactNode } from "react"
 import { BackHandler, Keyboard, Platform, Pressable, StyleSheet, View } from "react-native"
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler"
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
@@ -8,6 +8,9 @@ import { scheduleOnRN } from "react-native-worklets"
 import { tr } from "@/lib/i18n"
 import { KeyboardRoom, useKeyboardLift } from "@/lib/keyboard"
 import { MORPH, SLIDE } from "@/lib/motion"
+
+/** True inside a sheet, whose panel is `surface`: anything drawn in `surface` there uses `raised` to stay visible. */
+export const InSheet = createContext(false)
 
 /** A panel that slides up from the bottom over a dimmed screen. Drag it down, tap outside or press back to close.
  *  Drawn inside the screen (not a Modal), so the keyboard lifts it the same way it lifts every other form. */
@@ -59,7 +62,9 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
               <View className="h-1 w-9 rounded-full bg-raised" />
             </View>
           </GestureDetector>
-          <KeyboardRoom {...keyboard}>{children}</KeyboardRoom>
+          <KeyboardRoom {...keyboard}>
+            <InSheet value>{children}</InSheet>
+          </KeyboardRoom>
         </View>
       </Animated.View>
     </GestureHandlerRootView>

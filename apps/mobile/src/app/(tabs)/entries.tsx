@@ -136,7 +136,7 @@ function FilterForm({ range, sort, onRange, onSort }: { range: Range; sort: Sort
         <Text weight="light" className="text-[26px] leading-[32px] text-ink">
           {t("entries.filterTitle")}
         </Text>
-        <Text className="text-sm text-ink-muted">{anchor ? t("range.pickEnd") : t("range.pickStart")}</Text>
+        <Text className="text-[15px] leading-[21px] text-ink-muted">{anchor ? t("range.pickEnd") : t("range.pickStart")}</Text>
       </View>
       <View accessibilityRole="radiogroup" accessibilityLabel={t("range.label")} className="flex-row gap-1 rounded-full bg-canvas p-1">
         {PRESETS.map((p) => {

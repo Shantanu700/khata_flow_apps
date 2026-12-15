@@ -222,7 +222,7 @@ function Panel({ onClose }: { onClose: () => void }) {
         </RoundButton>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 8, paddingBottom: insets.bottom + 24 }}>
-        {!shown.length && fresh && !found.isFetching && <Text className="px-4 py-8 text-center text-sm text-ink-muted">{t("palette.empty", { q: query })}</Text>}
+        {!shown.length && fresh && !found.isFetching && <Text className="px-4 py-8 text-center text-[15px] leading-[21px] text-ink-muted">{t("palette.empty", { q: query })}</Text>}
         {shown.map((g) => (
           <View key={g.heading} className="pt-2">
             <Text className="px-3 pb-1.5 pt-2 text-xs text-ink-muted">{g.heading}</Text>

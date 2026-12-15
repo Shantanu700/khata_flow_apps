@@ -235,7 +235,7 @@ function ChatList({ chats, openId, onOpen, more, onMore }: { chats: Chat[]; open
         <Text weight="light" className="text-[26px] leading-[32px] text-ink">
           {tr("bolo.chatsTitle")}
         </Text>
-        <Text className="text-sm text-ink-muted">{tr("bolo.chatsSub")}</Text>
+        <Text className="text-[15px] leading-[21px] text-ink-muted">{tr("bolo.chatsSub")}</Text>
       </View>
       <Pressable accessibilityRole="button" onPress={() => onOpen(null)} className="h-12 flex-row items-center justify-center gap-2 rounded-full bg-lime active:opacity-85">
         <PlusIcon size={16} color="#000" />
@@ -274,7 +274,7 @@ function ChatList({ chats, openId, onOpen, more, onMore }: { chats: Chat[]; open
             ))}
           </View>
         ))}
-        {chats.length === 0 && <Text className="px-3 py-4 text-sm text-ink-muted">{tr("bolo.chatsNone")}</Text>}
+        {chats.length === 0 && <Text className="px-3 py-4 text-[15px] leading-[21px] text-ink-muted">{tr("bolo.chatsNone")}</Text>}
         {more && (
           <Pressable accessibilityRole="button" onPress={onMore} className="h-10 items-center justify-center self-center rounded-full bg-raised px-4 active:opacity-80">
             <Text className="text-[13px] text-ink">{tr("bolo.more")}</Text>
@@ -413,7 +413,7 @@ export default function Speak() {
           {pending && <UserBubble said={pending} />}
           {pending && <Working ticks={ticks} audio={!!pending.audio} onCancel={() => bar.current?.cancel()} />}
           {cancelled && (
-            <Text accessibilityLiveRegion="polite" className="text-center text-sm text-ink-muted">
+            <Text accessibilityLiveRegion="polite" className="text-center text-[15px] leading-[21px] text-ink-muted">
               {tr("bolo.cancelled")}
             </Text>
           )}

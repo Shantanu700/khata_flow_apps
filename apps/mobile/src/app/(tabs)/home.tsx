@@ -44,7 +44,7 @@ function Title({ title, sub, children }: { title: string; sub?: string; children
     <View className="flex-row items-start justify-between gap-3">
       <View className="shrink">
         <Text className="text-xl text-ink">{title}</Text>
-        {sub && <Text className="text-sm text-ink-muted">{sub}</Text>}
+        {sub && <Text className="text-[15px] leading-[21px] text-ink-muted">{sub}</Text>}
       </View>
       {children}
     </View>
@@ -62,7 +62,7 @@ function DueBars({ ages }: { ages: HomeSummary["dues_by_age"] | undefined }) {
       {!ages ? (
         <Skeleton width="100%" height={160} radius={22} />
       ) : !ages.length ? (
-        <Text className="text-sm text-ink-muted">{t("dash.topNone")}</Text>
+        <Text className="text-[15px] leading-[21px] text-ink-muted">{t("dash.topNone")}</Text>
       ) : (
         <View className="gap-4">
           {ages.map((a, i) => (
@@ -125,7 +125,7 @@ function Recent({ rows }: { rows: AnyEntry[] | undefined }) {
               </View>
             )
           })}
-      {rows && !rows.length && <Text className="border-t border-surface py-4 text-sm text-ink-muted">{t("dash.recentNone")}</Text>}
+      {rows && !rows.length && <Text className="border-t border-surface py-4 text-[15px] leading-[21px] text-ink-muted">{t("dash.recentNone")}</Text>}
     </View>
   )
 }
@@ -149,7 +149,7 @@ function TopDebtors({ rows, total }: { rows: Party[] | undefined; total: number 
         {!rows ? (
           [0, 1].map((i) => <View key={i} className="h-[190px] w-[240px] rounded-[32px] bg-surface" />)
         ) : !rows.length ? (
-          <Text className="rounded-[32px] bg-surface p-5 text-sm text-ink-muted">{t("dash.topNone")}</Text>
+          <Text className="rounded-[32px] bg-surface p-5 text-[15px] leading-[21px] text-ink-muted">{t("dash.topNone")}</Text>
         ) : (
           rows.map((d) => {
             const bal = d.balance ?? 0

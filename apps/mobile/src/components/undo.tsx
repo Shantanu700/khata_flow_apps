@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query"
 import { useState } from "react"
 import { Pressable, View } from "react-native"
 
-import { ErrorNote, errorText } from "@/components/form"
+import { ErrorNote, SecondaryButton, errorText } from "@/components/form"
 import { UndoIcon } from "@/components/icons"
 import { Text } from "@/components/text"
 import { post } from "@/lib/api"
@@ -21,7 +21,7 @@ export function UndoForm({ id, detail, token, onDone, onKeep }: { id: number; de
         <Text weight="light" className="text-[26px] leading-[32px] text-ink">
           {t("entry.undoTitle", { id })}
         </Text>
-        <Text className="text-sm text-ink-muted">{t("entry.undoBody", { detail })}</Text>
+        <Text className="text-[15px] leading-[21px] text-ink-muted">{t("entry.undoBody", { detail })}</Text>
       </View>
       <ErrorNote text={error} />
       <Pressable accessibilityRole="button" disabled={undo.isPending} onPress={() => undo.mutate()} className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-lime active:opacity-85 disabled:opacity-60">
@@ -30,9 +30,7 @@ export function UndoForm({ id, detail, token, onDone, onKeep }: { id: number; de
           {undo.isPending ? t("entry.undoing") : t("entry.undoYes")}
         </Text>
       </Pressable>
-      <Pressable accessibilityRole="button" onPress={onKeep} className="h-12 items-center justify-center rounded-full active:opacity-70">
-        <Text className="text-base text-ink-muted">{t("form.keepIt")}</Text>
-      </Pressable>
+      <SecondaryButton label={t("form.keepIt")} onPress={onKeep} />
     </View>
   )
 }

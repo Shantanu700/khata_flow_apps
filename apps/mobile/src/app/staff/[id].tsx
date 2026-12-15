@@ -263,7 +263,7 @@ export default function StaffAccount() {
                 </View>
               ))
             ) : rows.length === 0 ? (
-              <Text className="rounded-[18px] bg-surface px-4 py-5 text-sm text-ink-muted">{tr("staff.monthNone")}</Text>
+              <Text className="rounded-[18px] bg-surface px-4 py-5 text-[15px] leading-[21px] text-ink-muted">{tr("staff.monthNone")}</Text>
             ) : (
               rows.map((e, i) => {
                 const undo = e.kind === "REVERSAL"

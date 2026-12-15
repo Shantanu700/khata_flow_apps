@@ -4,7 +4,7 @@ import { Alert, Modal, Pressable, StyleSheet, TextInput, useWindowDimensions, Vi
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated"
 
-import { ErrorNote, Input, PrimaryButton, errorText } from "@/components/form"
+import { ErrorNote, Input, PrimaryButton, RemoveButton, SecondaryButton, errorText } from "@/components/form"
 import { CheckIcon, TrashIcon } from "@/components/icons"
 import { Face as PhotoFace, PhotoField, photoSrc, savePhoto, type PhotoChange } from "@/components/photo"
 import { Text } from "@/components/text"
@@ -249,7 +249,7 @@ export function PayForm({ s, kind, token, onDone }: { s: Staff; kind: Money; tok
         <Text weight="light" numberOfLines={2} className="text-[26px] leading-[32px] text-ink">
           {t(advance ? "staff.advanceTitle" : "staff.salaryTitle", { name: s.name })}
         </Text>
-        <Text className="text-sm text-ink-muted">{t("staff.payBody", { salary: inr(s.monthly_salary ?? 0), advance: inr(s.staff_due?.advances ?? 0), paid: inr(s.staff_due?.salary_paid ?? 0) })}</Text>
+        <Text className="text-[15px] leading-[21px] text-ink-muted">{t("staff.payBody", { salary: inr(s.monthly_salary ?? 0), advance: inr(s.staff_due?.advances ?? 0), paid: inr(s.staff_due?.salary_paid ?? 0) })}</Text>
       </View>
       <View className="gap-3">
         <View className={`h-16 flex-row items-center gap-2 rounded-full border-2 bg-raised px-[22px] ${over ? "border-red-ink" : "border-transparent"}`}>
@@ -328,7 +328,7 @@ export function StaffForm({ s, token, onDone }: { s: Staff | null; token: string
           <Text weight="light" className="text-[26px] leading-[32px] text-ink">
             {t("form.removeTitle", { name: s.name })}
           </Text>
-          <Text className="text-sm text-ink-muted">{t("staff.deleteBody")}</Text>
+          <Text className="text-[15px] leading-[21px] text-ink-muted">{t("staff.deleteBody")}</Text>
         </View>
         <ErrorNote text={error} />
         <Pressable
@@ -342,9 +342,7 @@ export function StaffForm({ s, token, onDone }: { s: Staff | null; token: string
             {remove.isPending ? t("form.removing") : t("form.confirmDelete")}
           </Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => (setRemoving(false), setError(""))} className="h-12 items-center justify-center rounded-full active:opacity-70">
-          <Text className="text-base text-ink-muted">{t("form.keepThem")}</Text>
-        </Pressable>
+        <SecondaryButton label={t("form.keepThem")} onPress={() => (setRemoving(false), setError(""))} />
       </View>
     )
 
@@ -354,7 +352,7 @@ export function StaffForm({ s, token, onDone }: { s: Staff | null; token: string
         <Text weight="light" numberOfLines={2} className="text-[26px] leading-[32px] text-ink">
           {s ? s.name : t("staff.new")}
         </Text>
-        <Text className="text-sm text-ink-muted">{s ? t("staff.editBody") : t("staff.newBody")}</Text>
+        <Text className="text-[15px] leading-[21px] text-ink-muted">{s ? t("staff.editBody") : t("staff.newBody")}</Text>
       </View>
       <PhotoField name={s?.name ?? name} src={s ? photoSrc(`parties/${s.id}`, s.photo_key) : null} change={photo} onChange={setPhoto} token={token} />
       {!s && (
@@ -366,12 +364,7 @@ export function StaffForm({ s, token, onDone }: { s: Staff | null; token: string
       </View>
       <ErrorNote text={error} />
       <PrimaryButton label={s ? t("form.save") : t("form.add")} busyLabel={t("form.saving")} busy={save.isPending} onPress={submit} />
-      {s && (
-        <Pressable accessibilityRole="button" onPress={() => (setRemoving(true), setError(""))} className="h-12 flex-row items-center justify-center gap-2 rounded-full active:opacity-70">
-          <TrashIcon size={16} color={tokens["red-ink"]} />
-          <Text className="text-base text-red-ink">{t("staff.remove")}</Text>
-        </Pressable>
-      )}
+      {s && <RemoveButton label={t("staff.remove")} onPress={() => (setRemoving(true), setError(""))} />}
     </View>
   )
 }

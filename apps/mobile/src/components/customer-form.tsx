@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query"
 import { useState } from "react"
 import { Pressable, View } from "react-native"
 
-import { ErrorNote, Input, PrimaryButton, errorText } from "@/components/form"
+import { ErrorNote, Input, PrimaryButton, RemoveButton, SecondaryButton, errorText } from "@/components/form"
 import { TrashIcon } from "@/components/icons"
 import { PhotoField, photoSrc, savePhoto, type PhotoChange } from "@/components/photo"
 import { Text } from "@/components/text"
@@ -67,7 +67,7 @@ export function CustomerForm({ c, token, onDone }: { c: (Party & WithPhoto) | nu
           <Text weight="light" className="text-[26px] leading-[32px] text-ink">
             {t("form.removeTitle", { name: c.name })}
           </Text>
-          <Text className="text-sm text-ink-muted">{t("khata.deleteBody")}</Text>
+          <Text className="text-[15px] leading-[21px] text-ink-muted">{t("khata.deleteBody")}</Text>
         </View>
         <ErrorNote text={error} />
         <Pressable
@@ -81,9 +81,7 @@ export function CustomerForm({ c, token, onDone }: { c: (Party & WithPhoto) | nu
             {remove.isPending ? t("form.removing") : t("form.confirmDelete")}
           </Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => (setRemoving(false), setError(""))} className="h-12 items-center justify-center rounded-full active:opacity-70">
-          <Text className="text-base text-ink-muted">{t("form.keepThem")}</Text>
-        </Pressable>
+        <SecondaryButton label={t("form.keepThem")} onPress={() => (setRemoving(false), setError(""))} />
       </View>
     )
 
@@ -93,14 +91,16 @@ export function CustomerForm({ c, token, onDone }: { c: (Party & WithPhoto) | nu
         <Text weight="light" numberOfLines={2} className="text-[26px] leading-[32px] text-ink">
           {c ? c.name : t("khata.new")}
         </Text>
-        <Text className="text-sm text-ink-muted">{!c ? t("khata.newBody") : clear ? t("khata.editBody") : owed < 0 ? t("khata.advanceNow", { amount: inr(-owed) }) : t("khata.editBodyOwing", { amount: inr(owed) })}</Text>
+        <Text className="text-[15px] leading-[21px] text-ink-muted">
+          {!c ? t("khata.newBody") : clear ? t("khata.editBody") : owed < 0 ? t("khata.advanceNow", { amount: inr(-owed) }) : t("khata.editBodyOwing", { amount: inr(owed) })}
+        </Text>
       </View>
       <PhotoField name={c?.name ?? clean} src={c ? photoSrc(`parties/${c.id}`, c.photo_key) : null} change={photo} onChange={setPhoto} token={token} />
       {!c && <Input accessibilityLabel={t("form.name")} placeholder={t("khata.namePlaceholder")} value={name} onChangeText={(v) => (setName(v), setError(""))} maxLength={40} autoFocus invalid={!!error && !clean} />}
       <View className="gap-2">
         <Text className="text-[13px] text-ink-muted">{t("khata.aliasesLabel")}</Text>
         <Input accessibilityLabel={t("khata.aliasesLabel")} placeholder={t("khata.aliasesPlaceholder")} value={aliases} onChangeText={setAliases} maxLength={120} autoCorrect={false} autoFocus={!!c} />
-        <Text className="px-1 text-xs text-ink-muted">{t("khata.aliasesHint")}</Text>
+        <Text className="px-1 text-[15px] leading-[21px] text-ink-muted">{t("khata.aliasesHint")}</Text>
       </View>
       {!c && (
         <View className="gap-2">
@@ -110,12 +110,7 @@ export function CustomerForm({ c, token, onDone }: { c: (Party & WithPhoto) | nu
       )}
       <ErrorNote text={error} />
       <PrimaryButton label={c ? t("form.save") : t("form.add")} busyLabel={t("form.saving")} busy={save.isPending} onPress={submit} />
-      {clear && (
-        <Pressable accessibilityRole="button" onPress={() => (setRemoving(true), setError(""))} className="h-12 flex-row items-center justify-center gap-2 rounded-full active:opacity-70">
-          <TrashIcon size={16} color={tokens["red-ink"]} />
-          <Text className="text-base text-red-ink">{t("khata.remove")}</Text>
-        </Pressable>
-      )}
+      {clear && <RemoveButton label={t("khata.remove")} onPress={() => (setRemoving(true), setError(""))} />}
     </View>
   )
 }

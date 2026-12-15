@@ -5,7 +5,7 @@ import { FlatList, Pressable, RefreshControl, ScrollView, TextInput, useWindowDi
 import Animated, { FadeInDown } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
-import { ErrorNote, Input, PrimaryButton, errorText } from "@/components/form"
+import { ErrorNote, Input, PrimaryButton, RemoveButton, SecondaryButton, errorText } from "@/components/form"
 import { CloseIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon, WarningIcon } from "@/components/icons"
 import { Rise, RoundButton, Skeleton, tabButtonSize, usePull, useTabBar } from "@/components/screen"
 import { Segmented } from "@/components/segmented"
@@ -147,7 +147,7 @@ function MoveForm({ p, first, token, onDone, onEdit }: { p: Product; first: Move
           <Text weight="light" numberOfLines={2} className="text-[26px] leading-[32px] text-ink">
             {p.name}
           </Text>
-          <Text className="text-sm text-ink-muted">{t("stock.meter", { level: `${qty(p.stock_level)} ${unit}`, threshold: qty(p.low_stock_threshold) })}</Text>
+          <Text className="text-[15px] leading-[21px] text-ink-muted">{t("stock.meter", { level: `${qty(p.stock_level)} ${unit}`, threshold: qty(p.low_stock_threshold) })}</Text>
         </View>
         <RoundButton size={44} bg={tokens.raised} label={t("stock.edit", { name: p.name })} onPress={onEdit}>
           <PencilIcon size={16} />
@@ -230,7 +230,7 @@ function ItemForm({ item, token, onDone }: { item: Product | null; token: string
           <Text weight="light" className="text-[26px] leading-[32px] text-ink">
             {t("stock.deleteTitle", { name: item.name })}
           </Text>
-          <Text className="text-sm text-ink-muted">{t("stock.deleteBody")}</Text>
+          <Text className="text-[15px] leading-[21px] text-ink-muted">{t("stock.deleteBody")}</Text>
         </View>
         <ErrorNote text={error} />
         <Pressable
@@ -244,9 +244,7 @@ function ItemForm({ item, token, onDone }: { item: Product | null; token: string
             {remove.isPending ? t("form.removing") : t("form.confirmDelete")}
           </Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => (setRemoving(false), setError(""))} className="h-12 items-center justify-center rounded-full active:opacity-70">
-          <Text className="text-base text-ink-muted">{t("form.keepIt")}</Text>
-        </Pressable>
+        <SecondaryButton label={t("form.keepIt")} onPress={() => (setRemoving(false), setError(""))} />
       </View>
     )
 
@@ -256,7 +254,7 @@ function ItemForm({ item, token, onDone }: { item: Product | null; token: string
         <Text weight="light" numberOfLines={2} className="text-[26px] leading-[32px] text-ink">
           {item ? item.name : t("stock.new")}
         </Text>
-        <Text className="text-sm text-ink-muted">{item ? t("stock.editBody") : t("stock.newBody")}</Text>
+        <Text className="text-[15px] leading-[21px] text-ink-muted">{item ? t("stock.editBody") : t("stock.newBody")}</Text>
       </View>
       {!item && (
         <Input accessibilityLabel={t("form.name")} placeholder={t("stock.namePlaceholder")} value={name} onChangeText={(v) => (setName(v), setError(""))} maxLength={40} autoFocus invalid={!!error && !name.trim()} />
@@ -281,12 +279,7 @@ function ItemForm({ item, token, onDone }: { item: Product | null; token: string
       </View>
       <ErrorNote text={error} />
       <PrimaryButton label={item ? t("form.save") : t("form.add")} busyLabel={t("form.saving")} busy={save.isPending} onPress={submit} />
-      {item && (
-        <Pressable accessibilityRole="button" onPress={() => (setRemoving(true), setError(""))} className="h-12 flex-row items-center justify-center gap-2 rounded-full active:opacity-70">
-          <TrashIcon size={16} color={tokens["red-ink"]} />
-          <Text className="text-base text-red-ink">{t("stock.remove")}</Text>
-        </Pressable>
-      )}
+      {item && <RemoveButton label={t("stock.remove")} onPress={() => (setRemoving(true), setError(""))} />}
     </View>
   )
 }

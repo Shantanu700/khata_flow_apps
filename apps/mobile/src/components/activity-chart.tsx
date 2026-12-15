@@ -38,13 +38,13 @@ export function ActivityChart({ days }: { days: DayRow[] | undefined }) {
       <View className="gap-4">
         <View>
           <Text className="text-xl text-ink">{t("chart.title")}</Text>
-          <Text className="text-sm text-ink-muted">{t("chart.sub")}</Text>
+          <Text className="text-[15px] leading-[21px] text-ink-muted">{t("chart.sub")}</Text>
         </View>
         <View className="flex-row gap-2.5">
           <Total label={t("chart.credit")} value={inr(day ? day.credit : total("credit"))} color={tokens["chart-udhaar"]} />
           <Total label={t("chart.payment")} value={inr(day ? day.payment : total("payment"))} color={tokens["chart-vasooli"]} />
         </View>
-        <Text className="text-xs text-ink-muted">{day ? t("chart.showing", { day: dayLabel(day.date) }) : t("chart.tapHint")}</Text>
+        <Text className="text-[15px] leading-[21px] text-ink-muted">{day ? t("chart.showing", { day: dayLabel(day.date) }) : t("chart.tapHint")}</Text>
       </View>
 
       <View style={{ height: HEIGHT }}>

@@ -114,6 +114,19 @@ export const TrashIcon = (p: IconProps) => (
     <Path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
   </Icon>
 )
+export const CameraIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+    <Circle cx="12" cy="13" r="3" />
+  </Icon>
+)
+export const ImageIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <Rect x="3" y="3" width="18" height="18" rx="2" />
+    <Circle cx="9" cy="9" r="2" />
+    <Path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
+  </Icon>
+)
 export const CheckIcon = (p: IconProps) => (
   <Icon {...p}>
     <Path d="M20 6 9 17l-5-5" />

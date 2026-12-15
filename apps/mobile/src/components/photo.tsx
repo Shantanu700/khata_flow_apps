@@ -1,11 +1,11 @@
 import { Image } from "expo-image"
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator"
 import * as ImagePicker from "expo-image-picker"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Platform, Pressable, View } from "react-native"
 
 import { ErrorNote, PrimaryButton, errorText } from "@/components/form"
-import { PencilIcon, PlusIcon, TrashIcon } from "@/components/icons"
+import { CameraIcon, ImageIcon, PencilIcon, PlusIcon, TrashIcon } from "@/components/icons"
 import { Text } from "@/components/text"
 import { API_URL, del, put, type Session } from "@/lib/api"
 import { initials } from "@/lib/format"
@@ -90,37 +90,49 @@ export function PhotoField({ name, src, change, onChange, token }: { name: strin
     }
   }
   return (
-    <View className="flex-row items-center gap-4">
-      <Pressable accessibilityRole="button" accessibilityLabel={shown ? t("photo.change") : t("photo.add")} onPress={() => get(false)} className="active:opacity-80">
-        <View style={{ borderStyle: shown ? "solid" : "dashed", borderColor: shown ? "transparent" : tokens.hairline }} className="rounded-full border-2 p-[3px]">
-          <Face name={name || "?"} src={shown} size={72} token={token} />
+    <View className="gap-4">
+      <View className="flex-row items-center gap-4">
+        <Pressable accessibilityRole="button" accessibilityLabel={shown ? t("photo.change") : t("photo.add")} onPress={() => get(false)} className="active:opacity-80">
+          <View style={{ borderStyle: shown ? "solid" : "dashed", borderColor: shown ? "transparent" : tokens.hairline }} className="rounded-full border-2 p-[3px]">
+            <Face name={name || "?"} src={shown} size={72} token={token} />
+          </View>
+          <View style={{ borderColor: tokens.surface }} className="absolute -bottom-0.5 -right-0.5 size-7 items-center justify-center rounded-full border-[3px] bg-lime">
+            {shown ? <PencilIcon size={12} color={tokens.deep} /> : <PlusIcon size={14} color={tokens.deep} />}
+          </View>
+        </Pressable>
+        <View className="flex-1 items-start gap-2">
+          <Text className={`text-sm ${error ? "text-red-ink" : "text-ink-muted"}`}>{error || t("photo.optional")}</Text>
+          {shown && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => onChange(src ? null : undefined)}
+              style={{ height: 34, backgroundColor: "rgba(239,73,73,0.16)" }}
+              className="flex-row items-center gap-1.5 rounded-full px-3.5 active:opacity-70"
+            >
+              <TrashIcon size={14} color={tokens["red-ink"]} />
+              <Text weight="medium" className="text-sm text-red-ink">
+                {t("photo.remove")}
+              </Text>
+            </Pressable>
+          )}
         </View>
-        <View style={{ borderColor: tokens.surface }} className="absolute -bottom-0.5 -right-0.5 size-7 items-center justify-center rounded-full border-[3px] bg-lime">
-          {shown ? <PencilIcon size={12} color={tokens.deep} /> : <PlusIcon size={14} color={tokens.deep} />}
-        </View>
-      </Pressable>
-      <View className="flex-1 items-start gap-1">
-        <View className="flex-row gap-4">
-          <Pressable accessibilityRole="button" onPress={() => get(true)} hitSlop={6} className="active:opacity-70">
-            <Text weight="medium" className="text-sm text-ink">
-              {t("photo.take")}
-            </Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => get(false)} hitSlop={6} className="active:opacity-70">
-            <Text weight="medium" className="text-sm text-ink">
-              {t("photo.choose")}
-            </Text>
-          </Pressable>
-        </View>
-        <Text className={`text-xs ${error ? "text-red-ink" : "text-ink-muted"}`}>{error || t("photo.optional")}</Text>
-        {shown && (
-          <Pressable accessibilityRole="button" onPress={() => onChange(src ? null : undefined)} hitSlop={6} className="mt-1 flex-row items-center gap-1 active:opacity-70">
-            <TrashIcon size={13} color={tokens["ink-muted"]} />
-            <Text className="text-xs text-ink-muted">{t("photo.remove")}</Text>
-          </Pressable>
-        )}
+      </View>
+      <View className="flex-row gap-3">
+        <PhotoButton label={t("photo.take")} onPress={() => get(true)} icon={<CameraIcon size={18} />} />
+        <PhotoButton label={t("photo.choose")} onPress={() => get(false)} icon={<ImageIcon size={18} />} />
       </View>
     </View>
+  )
+}
+
+function PhotoButton({ label, icon, onPress }: { label: string; icon: ReactNode; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={{ height: 48 }} className="flex-1 flex-row items-center justify-center gap-2 rounded-full bg-raised px-3 active:opacity-70">
+      {icon}
+      <Text weight="medium" numberOfLines={1} className="shrink text-sm text-ink">
+        {label}
+      </Text>
+    </Pressable>
   )
 }
 
@@ -155,7 +167,7 @@ export function ShopPhotoForm({ onDone }: { onDone: () => void }) {
         <Text weight="light" className="text-[26px] leading-[32px] text-ink">
           {t("photo.shop")}
         </Text>
-        <Text className="text-sm text-ink-muted">{t("photo.shopSub")}</Text>
+        <Text className="text-[15px] leading-[21px] text-ink-muted">{t("photo.shopSub")}</Text>
       </View>
       <PhotoField name={session.shop.name} src={shopPhoto(session)} change={change} onChange={setChange} token={session.token} />
       <ErrorNote text={error} />

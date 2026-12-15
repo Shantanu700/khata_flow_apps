@@ -2,7 +2,7 @@ import { useState, type ComponentProps } from "react"
 import { ActivityIndicator, Pressable, TextInput, View } from "react-native"
 import Animated, { FadeIn } from "react-native-reanimated"
 
-import { EyeIcon, EyeOffIcon } from "@/components/icons"
+import { EyeIcon, EyeOffIcon, TrashIcon } from "@/components/icons"
 import { Text } from "@/components/text"
 import { ApiError } from "@/lib/api"
 import { tr } from "@/lib/i18n"
@@ -78,6 +78,29 @@ export function PrimaryButton({ label, busyLabel, busy, onPress }: { label: stri
       {busy && <ActivityIndicator color="#000" />}
       <Text weight="medium" className="text-base text-black">
         {busy && busyLabel ? busyLabel : label}
+      </Text>
+    </Pressable>
+  )
+}
+
+/** The way out of a confirm sheet ("Keep it"): a grey button, so it reads as one beside the main action. */
+export function SecondaryButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} className="h-14 items-center justify-center rounded-full bg-raised active:opacity-85">
+      <Text weight="medium" className="text-base text-ink">
+        {label}
+      </Text>
+    </Pressable>
+  )
+}
+
+/** "Remove …" at the foot of an edit sheet: a red-tinted button that opens the confirm step. */
+export function RemoveButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={{ backgroundColor: "rgba(239,73,73,0.16)" }} className="h-12 flex-row items-center justify-center gap-2 rounded-full active:opacity-70">
+      <TrashIcon size={16} color={tokens["red-ink"]} />
+      <Text weight="medium" className="text-base text-red-ink">
+        {label}
       </Text>
     </Pressable>
   )
