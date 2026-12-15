@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg"
 
 import { ActivityChart, type DayRow } from "@/components/activity-chart"
-import { ArrowIcon, BellIcon, BookIcon, CalendarIcon, WarningIcon } from "@/components/icons"
+import { ArrowIcon, BookIcon, CalendarIcon, WarningIcon } from "@/components/icons"
 import { Logo } from "@/components/logo"
 import { Face, shopPhoto } from "@/components/photo"
 import { Dot, Rise, RoundButton, Skeleton, usePull } from "@/components/screen"
@@ -210,10 +210,6 @@ export default function Home() {
           <View className="flex-row items-center justify-between">
             <Logo />
             <View className="flex-row items-center gap-2">
-              <RoundButton size={52} bg={tokens.surface} label={low.length ? t("header.lowStock", { count: low.length }) : t("header.noAlerts")} onPress={() => router.navigate("/stock")}>
-                <BellIcon size={20} />
-                {low.length > 0 && <View className="absolute right-1 top-1 size-2.5 rounded-full border-2 border-canvas bg-red" />}
-              </RoundButton>
               <RoundButton size={52} bg={tokens.paper} label={t("nav.profile")} onPress={() => router.push("/profile")}>
                 {shopPhoto(session) ? (
                   <Face name={session.shop.name} src={shopPhoto(session)} size={52} token={session.token} bg={tokens.paper} />

@@ -73,11 +73,6 @@ export const CalendarIcon = (p: IconProps) => (
     <Path d="M3 10h18M8 3v4M16 3v4" />
   </Icon>
 )
-export const BellIcon = (p: IconProps) => (
-  <Icon {...p}>
-    <Path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4" />
-  </Icon>
-)
 export const WarningIcon = (p: IconProps) => (
   <Icon {...p}>
     <Path d="M12 3 2 21h20zM12 10v5M12 18h.01" />
