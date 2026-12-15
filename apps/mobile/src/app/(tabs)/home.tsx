@@ -24,9 +24,9 @@ import tokens from "../../../tokens"
 // Placeholder tints that read on the light (lime, paper) and dark cards.
 const ON_LIGHT = "rgba(0,0,0,0.12)"
 const ON_DARK = "rgba(255,255,255,0.1)"
-// The pinned header: the logo row (52 + 12 under it) slides away on scroll down, the search bar (48) stays.
+// The pinned header: the logo row (52 + 12 under it) slides away on scroll down, the search bar (56) stays.
 const HIDE = 64
-const HEADER = HIDE + 48 + 12
+const HEADER = HIDE + 56 + 12
 
 const HEAT = [tokens["heat-5"], tokens["heat-4"], tokens["heat-3"], tokens["heat-2"], tokens["heat-1"]]
 

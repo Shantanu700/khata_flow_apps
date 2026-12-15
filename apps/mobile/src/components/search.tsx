@@ -30,21 +30,18 @@ const SCREENS = [
   { to: "/profile", label: "nav.profile", Icon: UsersIcon },
 ] as const
 
-/** Home's search: a pill that opens the search, and the lime button beside it. */
+/** Home's search: one pill, lime magnifier inside on the left; tapping anywhere opens the search. */
 export function SearchBar({ onOpen }: { onOpen: () => void }) {
   const { t } = useI18n()
   return (
-    <View className="flex-row items-center gap-2">
-      <Pressable accessibilityRole="search" accessibilityLabel={t("palette.open")} onPress={onOpen} style={{ height: 48 }} className="flex-1 flex-row items-center gap-3 rounded-full bg-surface px-5 active:opacity-80">
-        <SearchIcon size={18} color={tokens["ink-muted"]} />
-        <Text numberOfLines={1} className="flex-1 text-[15px] text-ink-muted">
-          {t("palette.open")}
-        </Text>
-      </Pressable>
-      <RoundButton size={48} bg={tokens.lime} label={t("palette.open")} onPress={onOpen}>
-        <SearchIcon size={18} color="#000" />
-      </RoundButton>
-    </View>
+    <Pressable accessibilityRole="search" accessibilityLabel={t("palette.open")} onPress={onOpen} style={{ height: 56 }} className="flex-row items-center gap-3 rounded-full bg-surface pl-1.5 pr-5 active:opacity-80">
+      <View style={{ width: 44, height: 44, backgroundColor: tokens.lime }} className="items-center justify-center rounded-full">
+        <SearchIcon size={20} color="#000" />
+      </View>
+      <Text numberOfLines={1} className="flex-1 text-[15px] text-ink-muted">
+        {t("palette.open")}
+      </Text>
+    </Pressable>
   )
 }
 
@@ -198,9 +195,11 @@ function Panel({ onClose }: { onClose: () => void }) {
 
   return (
     <Animated.View entering={FadeIn.duration(FADE)} exiting={FadeOut.duration(FADE)} style={[StyleSheet.absoluteFill, { backgroundColor: tokens.canvas, paddingTop: insets.top + 10 }]}>
-      <View className="flex-row items-center gap-2 px-4">
-        <View style={{ height: 48 }} className="flex-1 flex-row items-center gap-3 rounded-full bg-surface pl-5 pr-1.5">
-          <SearchIcon size={18} color={tokens["ink-muted"]} />
+      <View className="px-4">
+        <View style={{ height: 56 }} className="flex-row items-center gap-3 rounded-full bg-surface pl-1.5 pr-1.5">
+          <RoundButton size={44} bg={tokens.lime} label={t("palette.open")} onPress={() => top?.run()}>
+            <SearchIcon size={20} color="#000" />
+          </RoundButton>
           <TextInput
             autoFocus
             value={q}
@@ -213,13 +212,10 @@ function Panel({ onClose }: { onClose: () => void }) {
             onSubmitEditing={() => top?.run()}
             className="h-full flex-1 font-sans text-[15px] text-ink"
           />
-          <Pressable accessibilityRole="button" accessibilityLabel={t("palette.hintClose")} onPress={onClose} className="size-9 items-center justify-center rounded-full active:bg-raised">
+          <Pressable accessibilityRole="button" accessibilityLabel={t("palette.hintClose")} onPress={onClose} className="size-11 items-center justify-center rounded-full active:bg-raised">
             <CloseIcon size={16} />
           </Pressable>
         </View>
-        <RoundButton size={48} bg={tokens.lime} label={t("palette.open")} onPress={() => top?.run()}>
-          <SearchIcon size={18} color="#000" />
-        </RoundButton>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 8, paddingBottom: insets.bottom + 24 }}>
         {!shown.length && fresh && !found.isFetching && <Text className="px-4 py-8 text-center text-[15px] leading-[21px] text-ink-muted">{t("palette.empty", { q: query })}</Text>}
