@@ -1,0 +1,9 @@
+// Deploy from this folder: bunx wrangler deploy. Once: bunx wrangler secret put CRON_SECRET (same value as on Render).
+{
+  "name": "khataflow-cron",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "triggers": { "crons": ["30 3,4,5,15 * * *"] },
+  "vars": { "API_URL": "https://khataflow-api-leaq.onrender.com" },
+}

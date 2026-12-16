@@ -39,10 +39,12 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
   const pan = usePanGesture({
     activeOffsetY: 8,
     onUpdate: (e) => {
+      // eslint-disable-next-line react-hooks/immutability -- Reanimated shared values are written through .value
       drag.value = Math.max(0, e.translationY)
     },
     onDeactivate: (e) => {
       if (e.translationY > 100 || e.velocityY > 800) scheduleOnRN(onClose)
+      // eslint-disable-next-line react-hooks/immutability -- Reanimated shared values are written through .value
       else drag.value = withTiming(0, SLIDE)
     },
   })

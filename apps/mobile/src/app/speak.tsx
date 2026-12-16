@@ -299,8 +299,8 @@ export default function Speak() {
   const follow = useRef(true)
   const keyboard = useKeyboardLift()
 
-  // undefined until the chat list arrives: then the newest chat, or none (the first message starts one).
-  const [openId, setOpenId] = useState<number | null | undefined>(undefined)
+  // The chat the user opened; undefined until they pick one (or a message starts one).
+  const [picked, setOpenId] = useState<number | null | undefined>(undefined)
   const [pending, setPending] = useState<Said | null>(null)
   const [listening, setListening] = useState<string | null>(null)
   const [landed, setLanded] = useState<VoiceCommand | null>(null)
@@ -317,9 +317,8 @@ export default function Speak() {
     enabled: !!token,
   })
   const chatRows = chats.data?.pages.flatMap((p) => p.results) ?? []
-  useEffect(() => {
-    if (openId === undefined && chats.data) setOpenId(chats.data.pages[0]?.results[0]?.id ?? null)
-  }, [openId, chats.data])
+  // Until one is picked: undefined while the list loads, then the newest chat, or none (the first message starts one).
+  const openId = picked !== undefined ? picked : chats.data ? (chats.data.pages[0]?.results[0]?.id ?? null) : undefined
 
   // Newest page first; each further page is older.
   const messages = useInfiniteQuery({

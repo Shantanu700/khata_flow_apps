@@ -7,11 +7,17 @@ import { StatusBar } from "expo-status-bar"
 import { useEffect } from "react"
 
 import { I18nProvider } from "@/lib/i18n"
+import { usePush } from "@/lib/push"
 import { useSession } from "@/lib/session"
 
 import tokens from "../../tokens"
 
 const queryClient = new QueryClient()
+
+function Push() {
+  usePush()
+  return null
+}
 
 export default function RootLayout() {
   const [fontsReady] = useFonts({ Urbanist_300Light, Urbanist_400Regular, Urbanist_500Medium, Urbanist_600SemiBold })
@@ -30,6 +36,7 @@ export default function RootLayout() {
           <Stack.Screen name="staff/[id]" options={{ animation: "fade" }} />
           <Stack.Screen name="speak" options={{ animation: "fade" }} />
         </Stack>
+        <Push />
       </I18nProvider>
     </QueryClientProvider>
   )

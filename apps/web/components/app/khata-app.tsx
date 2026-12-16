@@ -15,19 +15,11 @@ import {
   shortcut,
 } from "@/components/app/command-palette"
 import { DashboardScreen } from "@/components/app/dashboard"
-import {
-  keys,
-  preload,
-  useMe,
-  useStrings,
-  useSummary,
-  write,
-} from "@/components/app/data"
+import { keys, preload, useMe, useStrings, write } from "@/components/app/data"
 import { EntriesScreen } from "@/components/app/entries"
 import { I18nProvider, useI18n } from "@/components/app/i18n"
 import {
   ArrowIcon,
-  BellIcon,
   LogoMark,
   MicIcon,
   MoonIcon,
@@ -51,6 +43,7 @@ import { StaffScreen } from "@/components/app/staff"
 import { StockScreen } from "@/components/app/stock"
 import { useTheme } from "@/components/app/theme"
 import { useScreenMorph } from "@/components/app/use-screen-morph"
+import { NotificationBell } from "@/components/app/notifications"
 import { Elapsed, Tip } from "@/components/app/parts"
 import { Waveform } from "@/components/app/waveform"
 import { useCommand } from "@/components/app/use-command"
@@ -195,7 +188,6 @@ function App({ me }: { me: Me }) {
   const frameRef = React.useRef<HTMLDivElement>(null)
   const contentRef = React.useRef<HTMLDivElement>(null)
   const layout = React.useMemo(() => layoutFor(size.w, size.h), [size])
-  const summary = useSummary()
   const { go, freezeRolls, rollTexts } = useScreenMorph<Screen>({
     contentRef,
     screen,
@@ -399,7 +391,6 @@ function App({ me }: { me: Me }) {
         })
       : t(`screen.${screen}.sub`)
   const shop = me.shop.name
-  const lowCount = summary.data?.low_stock.length ?? 0
 
   return (
     <LayoutContext value={layout}>
@@ -610,29 +601,7 @@ function App({ me }: { me: Me }) {
                   {theme === "dark" ? <SunIcon /> : <MoonIcon />}
                 </button>
               </Tip>
-              <Tip
-                label={
-                  lowCount
-                    ? t("header.lowStock", { count: lowCount })
-                    : t("header.noAlerts")
-                }
-              >
-                <button
-                  type="button"
-                  aria-label={
-                    lowCount
-                      ? t("header.lowStock", { count: lowCount })
-                      : t("header.noAlerts")
-                  }
-                  onClick={() => lowCount && go("stock")}
-                  className="relative grid size-[52px] cursor-pointer place-items-center rounded-full bg-card"
-                >
-                  <BellIcon />
-                  {lowCount > 0 && (
-                    <span className="absolute top-3.5 right-[15px] size-2 rounded-full bg-red" />
-                  )}
-                </button>
-              </Tip>
+              <NotificationBell />
             </header>
 
             <div

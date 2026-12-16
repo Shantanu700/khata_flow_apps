@@ -42,3 +42,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Firebase app config (from the Firebase console); kept out of the public repo
+google-services.json

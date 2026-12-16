@@ -265,16 +265,17 @@ export function SpeakBar({
 
   // The live words as they come in, in the bar's bubble and on the Speak screen.
   const heard = mic.phrases.join(" ")
+  const shown = recording && heard ? { text: heard, audio: true } : said
   useEffect(() => {
-    if (!recording || !heard) return
-    setSaid({ text: heard, audio: true })
-    onListening?.(heard)
-  }, [heard, recording])
+    if (recording && heard) onListening?.(heard)
+  }, [heard, recording, onListening])
 
   const stopRecording = async (keep: boolean) => {
     // The silence check, the time limit and the stop button can all end one recording; only the first counts.
     if (!mic.on()) return
     clearTimeout(timer.current)
+    // The bubble showed the live words while recording; they stay up while the recording is wrapped up.
+    setSaid({ text: mic.text(), audio: true })
     setRecording(false)
     const uri = await mic.stop()
     // Back to playback, or iOS keeps replies on the earpiece.
@@ -336,17 +337,17 @@ export function SpeakBar({
         lifted,
       ]}
     >
-      {bubbles && (said || reply) && (
+      {bubbles && (shown || reply) && (
         <Animated.View entering={FadeInDown.duration(ENTER.duration).easing(ENTER.easing)} exiting={FadeOut.duration(FADE)} style={{ marginBottom: 10, gap: 8 }}>
-          {said && (
+          {shown && (
             <View className="max-w-[85%] flex-row items-center gap-2 self-start rounded-[20px] bg-raised px-3.5 py-2.5">
-              {said.audio && <MicIcon size={15} />}
-              {said.text ? <Text className="shrink text-sm text-ink">“{said.text}”</Text> : <Skeleton width={110} height={12} color={tokens.hairline} />}
+              {shown.audio && <MicIcon size={15} />}
+              {shown.text ? <Text className="shrink text-sm text-ink">“{shown.text}”</Text> : <Skeleton width={110} height={12} color={tokens.hairline} />}
             </View>
           )}
           {busy ? (
             <View className="max-w-[92%] flex-row items-center gap-3 self-end rounded-[20px] bg-paper py-2 pl-3.5 pr-2">
-              <Steps ticks={ticks} audio={!!said?.audio} compact />
+              <Steps ticks={ticks} audio={!!shown?.audio} compact />
               <Pressable accessibilityRole="button" onPress={cancel} hitSlop={6} className="h-8 flex-row items-center gap-1 rounded-full bg-black/10 px-3 active:opacity-70">
                 <CloseIcon size={12} color={tokens.deep} />
                 <Text className="text-[13px] text-deep">{tr("bolo.cancel")}</Text>

@@ -53,6 +53,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const value = useMemo<I18n>(() => {
     const words = strings.data
     const t: T = (key, vars) => (words?.[key] ? fill(words[key], vars) : English(key, vars))
+    // eslint-disable-next-line react-hooks/globals -- deliberate: tr() outside components reads the language in use
     current = { t, locale: localeOf(code) }
     return {
       code,

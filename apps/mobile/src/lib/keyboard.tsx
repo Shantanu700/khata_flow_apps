@@ -34,6 +34,7 @@ export function useKeyboardLift() {
   }, [height, open])
 
   const lift = () => {
+    // eslint-disable-next-line react-hooks/immutability -- Reanimated shared values are written through .value
     open.value = withTiming(1, MORPH)
   }
   return { open, height, lift }

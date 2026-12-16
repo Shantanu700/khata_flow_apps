@@ -221,16 +221,16 @@ export default function Entries() {
   const width = useWindowDimensions().width
   const token = useSession((s) => s.session?.token) ?? ""
   const qc = useQueryClient()
-  const [kind, setKind] = useState<(typeof KINDS)[number]["id"]>("all")
+  const [picked, setPicked] = useState<(typeof KINDS)[number]["id"]>("all")
   const [sort, setSort] = useState<Sort>("-id")
   const [range, setRange] = useState<Range>(null)
-  // Home's "Credit given" / "Money received" open this tab on their kind; the param is spent once applied.
+  // Home's "Credit given" / "Money received" open this tab on their kind; picking a chip spends the param.
   const { kind: asked } = useLocalSearchParams<{ kind?: string }>()
-  useEffect(() => {
-    if (!asked || !KINDS.some((k) => k.id === asked)) return
-    setKind(asked as (typeof KINDS)[number]["id"])
-    router.setParams({ kind: undefined })
-  }, [asked])
+  const kind = KINDS.find((k) => k.id === asked)?.id ?? picked
+  const setKind = (id: typeof picked) => {
+    setPicked(id)
+    if (asked) router.setParams({ kind: undefined })
+  }
   const [query, setQuery] = useState("")
   const [q, setQ] = useState("")
   useEffect(() => {

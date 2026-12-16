@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg"
 
 import { ActivityChart, type DayRow } from "@/components/activity-chart"
-import { ArrowIcon, BookIcon, CalendarIcon, WarningIcon } from "@/components/icons"
+import { ArrowIcon, BellIcon, BookIcon, CalendarIcon, WarningIcon } from "@/components/icons"
 import { Logo } from "@/components/logo"
 import { Face, shopPhoto } from "@/components/photo"
 import { Dot, Rise, RoundButton, Skeleton, usePull } from "@/components/screen"
@@ -17,6 +17,7 @@ import { get, type AnyEntry, type Page, type Party, type Summary } from "@/lib/a
 import { KIND, amountOf } from "@/lib/entry"
 import { dayLabel, inr, initials, lastLabel } from "@/lib/format"
 import { useI18n } from "@/lib/i18n"
+import { useInbox } from "@/lib/push"
 import { SLIDE } from "@/lib/motion"
 import { useSession } from "@/lib/session"
 import tokens from "../../../tokens"
@@ -367,6 +368,7 @@ export default function Home() {
           <Animated.View style={[{ height: 52, marginBottom: 12 }, fade]} className="flex-row items-center justify-between">
             <Logo />
             <View className="flex-row items-center gap-2">
+              <Bell />
               <RoundButton size={52} bg={tokens.paper} label={t("nav.profile")} onPress={() => router.push("/profile")}>
                 {shopPhoto(session) ? (
                   <Face name={session.shop.name} src={shopPhoto(session)} size={52} token={session.token} bg={tokens.paper} />
@@ -383,6 +385,30 @@ export default function Home() {
       </Animated.View>
       <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top + 10, backgroundColor: tokens.canvas }} />
       <SearchView open={searching} onClose={closeSearch} />
+    </View>
+  )
+}
+
+/** The inbox button; its lime badge counts unread notifications and updates as pushes arrive. */
+function Bell() {
+  const { t } = useI18n()
+  const unread = useInbox().data?.pages[0]?.unread ?? 0
+  return (
+    <View>
+      <RoundButton size={52} bg={tokens.surface} label={t("notify.title")} onPress={() => router.push("/notifications")}>
+        <BellIcon size={22} />
+      </RoundButton>
+      {unread > 0 && (
+        <View
+          pointerEvents="none"
+          style={{ position: "absolute", top: -2, right: -2, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, borderWidth: 2, borderColor: tokens.canvas }}
+          className="items-center justify-center bg-lime"
+        >
+          <Text weight="semibold" className="text-[11px] leading-[13px] text-black">
+            {unread > 99 ? "99+" : unread}
+          </Text>
+        </View>
+      )}
     </View>
   )
 }
