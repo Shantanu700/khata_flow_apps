@@ -15,7 +15,7 @@ export default defineConfig({
     env: {
       ASSETS: bindings.assets(),
       KHATAFLOW_API_URL: bindings.text(
-        "https://khataflow-api-leaq.onrender.com"
+        "https://khataflow-api.playernotk.me"
       ),
     },
   }),

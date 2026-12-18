@@ -1,6 +1,6 @@
 import { useSession } from "@/lib/session"
 
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://khataflow-api-leaq.onrender.com").replace(/\/$/, "")
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://khataflow-api.playernotk.me").replace(/\/$/, "")
 
 export type Session = { token: string; username: string; shop: { name: string; preferred_language: string } }
 
